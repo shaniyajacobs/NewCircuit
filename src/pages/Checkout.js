@@ -298,6 +298,11 @@ const userRef = doc(db, 'users', userId);
 // Check if this is a brand-new user so we can set createdAt once
 const existingUserSnap = await getDoc(userRef);
 const isNewUser = !existingUserSnap.exists();
+// Generate a dashboard token if they don't have one
+let existingToken = existingUserSnap.exists() ? existingUserSnap.data().dashboardToken : null;
+if (!existingToken) {
+  existingToken = Math.random().toString(36).substring(2, 10);
+}
 
 const userUpdate = {
   eventsAttended: increment(1),
@@ -309,7 +314,8 @@ const userUpdate = {
   displayName: firstName ? `${firstName} ${lastName || ''}`.trim() : '',
   email: email || '',
   gender: selectedGender || 'Unknown',
-  updatedAt: serverTimestamp(), // Use serverTimestamp for accurate server time
+  updatedAt: serverTimestamp(),
+  dashboardToken: existingToken, // Save the token
 };
 
 // Only set createdAt the first time they check out

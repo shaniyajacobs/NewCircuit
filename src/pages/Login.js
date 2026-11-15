@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
+import { onAuthStateChanged } from 'firebase/auth'; 
+import { functions, auth } from './firebaseConfig'; 
 import circuitLogo from '../images/Cir_Primary_RGB_Mixed White.PNG';
 import cirCrossPBlue from '../images/cir_cross_PWhite.svg';
 import cirHeartPBlue from '../images/cir_heart_PWhite.svg';
 import cirMinusPBlue from '../images/cir_minus_PWhite.svg';
-import { functions } from './firebaseConfig';
 
 // ---------- Styled Components ----------
 const shapeOptions = [
@@ -147,7 +148,6 @@ function seededRandom(seed) {
   return x - Math.floor(x);
 }
 
-// Kept for backwards compatibility — VerifyPhone.js and VerifyLoginOTP.js import this
 export const FooterShapes = () => {
   const SEED = 777;
   const rowCount = 8;
@@ -224,10 +224,19 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [countryCode, setCountryCode] = useState('+1');
+  const [rememberMe, setRememberMe] = useState(true); // 🔥 NEW
+
+  //  If already logged in, skip the login screen entirely
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        navigate('/dashboard', { replace: true });
+      }
+    });
+    return () => unsubscribe();
+  }, [navigate]);
 
   useEffect(() => {
-    // Small UX touch: default country code based on rough local guess.
-    // Never overrides a user's explicit choice.
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       if (tz.includes('Maseru') || tz.includes('Africa')) setCountryCode('+266');
@@ -235,22 +244,17 @@ const Login = () => {
       /* noop */
     }
   }, []);
+
   const normalizePhone = (raw, cc) => {
-    // Strip non-digits from the local part
     let digits = raw.replace(/\D/g, '');
     if (!digits) return '';
-    
-    // If user typed a leading + themselves, respect it
     if (raw.trim().startsWith('+')) {
       return '+' + digits;
     }
-
-    // If the user typed the country code into the box (e.g., typed '266...' but selected '+266')
     const ccDigits = cc.replace(/\D/g, '');
     if (digits.startsWith(ccDigits)) {
       digits = digits.substring(ccDigits.length);
     }
-
     return `${cc}${digits}`;
   };
   
@@ -260,7 +264,6 @@ const Login = () => {
 
     const finalPhone = normalizePhone(phoneNumber, countryCode);
 
-    // Basic E.164-ish validation
     if (!/^\+[1-9]\d{7,14}$/.test(finalPhone)) {
       setError('Please enter a valid phone number.');
       return;
@@ -272,9 +275,9 @@ const Login = () => {
       const sendOTP = httpsCallable(functions, 'sendOTP');
       await sendOTP({ phoneNumber: finalPhone });
 
-      // Move to OTP screen, passing the normalized phone
+      //Pass rememberMe to the next screen
       navigate('/verify-login-otp', {
-        state: { phoneNumber: finalPhone },
+        state: { phoneNumber: finalPhone, rememberMe },
       });
     } catch (err) {
       console.error('sendOTP error:', err);
@@ -335,6 +338,20 @@ const Login = () => {
               We'll text you a 6-digit code to sign in.
             </HelperText>
           </InputGroup>
+
+          {/* Remember Me Checkbox */}
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '1rem' }}>
+            <input 
+              type="checkbox" 
+              id="rememberMe" 
+              checked={rememberMe} 
+              onChange={(e) => setRememberMe(e.target.checked)} 
+              style={{ marginRight: '8px', cursor: 'pointer', width: '16px', height: '16px' }}
+            />
+            <label htmlFor="rememberMe" style={{ fontSize: '0.9rem', color: '#444', cursor: 'pointer' }}>
+              Remember me for 30 days
+            </label>
+          </div>
 
           <Button type="submit" disabled={loading}>
             {loading ? 'Sending code…' : 'Continue'}

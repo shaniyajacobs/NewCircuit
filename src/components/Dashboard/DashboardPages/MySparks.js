@@ -3,9 +3,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { collection, getDocs, doc, getDoc, query, where } from 'firebase/firestore';
 import { db, auth } from '../../../firebaseConfig';
 
-/* ============================================================
-   PRESENTATION ONLY — shared style tag, no logic touched.
-   ============================================================ */
 const StyleTag = () => (
   <style>{`
     @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&display=swap');

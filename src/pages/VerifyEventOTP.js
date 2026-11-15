@@ -33,7 +33,7 @@ const VerifyEventOTP = () => {
       });
 
       if (result.data.success) {
-        console.log('✅ OTP verified successfully');
+        console.log(' OTP verified successfully');
 
         
 
@@ -56,7 +56,7 @@ const VerifyEventOTP = () => {
         setError('Invalid verification code. Please try again.');
       }
     } catch (err) {
-      console.error('❌ OTP verification error:', err);
+      console.error(' OTP verification error:', err);
       setError(err.message || 'Verification failed');
     } finally {
       setLoading(false);

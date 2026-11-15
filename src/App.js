@@ -50,7 +50,7 @@ import DashDeleteAccount from './components/Dashboard/DashboardPages/DashDeleteA
 import DashDeactivateAccount from './components/Dashboard/DashboardPages/DashDeactivateAccount';
 import DashPaymentHistory from './components/Dashboard/DashboardPages/DashPaymentHistory';
 // ===== Firebase, etc. =====
-import { getAuth, onAuthStateChanged } from "firebase/auth";
+import { getAuth, onAuthStateChanged, signOut } from "firebase/auth";
 import { ProfileProvider } from './contexts/ProfileContext';
 import usePageTitle from './utils/usePageTitle';
 import ScrollToTop from './components/ScrollToTop';
@@ -112,7 +112,22 @@ const PrivateRoute = ({ children }) => {
   // 2. Priority: Phone -> local storage -> Auth user
   const guestUid = urlPhone || location.state?.guestUid || localStorage.getItem('guestUid') || auth.currentUser?.phoneNumber;
 
-  //  All Hooks MUST be called before any early returns!
+  //  30-Day Session Expiry Check
+  useEffect(() => {
+    const checkSessionExpiry = () => {
+      const lastLogin = localStorage.getItem('lastLoginTimestamp');
+      // 30 days in milliseconds = 2592000000
+      if (lastLogin && Date.now() - Number(lastLogin) > 2592000000) {
+        signOut(auth);
+        localStorage.removeItem('lastLoginTimestamp');
+        localStorage.removeItem('guestUid');
+        // The existing logic will see they are logged out and redirect to /login
+      }
+    };
+    checkSessionExpiry();
+  }, [auth]);
+
+  // All Hooks MUST be called before any early returns!
   useEffect(() => {
     if (urlPhone) {
       localStorage.setItem('guestUid', urlPhone);

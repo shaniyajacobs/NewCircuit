@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
+import { setPersistence, browserLocalPersistence, browserSessionPersistence } from "firebase/auth"; 
 import { FooterShapes } from './Login';
-import { functions } from './firebaseConfig';
+import { functions, auth } from './firebaseConfig'; 
 import { signInWithCustomToken } from '../auth';
+import { signOut } from "firebase/auth";
 
 const LoginContainer = styled.div`
   display: flex;
@@ -144,7 +146,8 @@ const NoAccountText = styled.p`
 const VerifyLoginOTP = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { phoneNumber } = location.state || {};
+  // Get rememberMe from state
+  const { phoneNumber, rememberMe } = location.state || {};
 
   const [otpCode, setOtpCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -196,22 +199,39 @@ const VerifyLoginOTP = () => {
 
       // Success → sign in with custom token
       if (data.success === true && data.customToken) {
-        const signInResult = await signInWithCustomToken(data.customToken);
+        try {
+          //  Set Firebase persistence based on "Remember me"
+          await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
+          
+          const signInResult = await signInWithCustomToken(data.customToken);
 
-        if (!signInResult.success) {
+          if (!signInResult.success) {
+            setError('Sign-in failed. Please try again.');
+            setLoading(false);
+            return;
+          }
+
+          // Save 30-day timestamp if they chose to be remembered
+          if (rememberMe) {
+            localStorage.setItem('lastLoginTimestamp', Date.now().toString());
+          } else {
+            localStorage.removeItem('lastLoginTimestamp');
+          }
+
+          if (data.isAdmin) {
+            navigate('/admin-dashboard', { replace: true });
+          } else if (data.hasEvents) {
+            navigate('/dashboard', { replace: true });
+          } else {
+            navigate('/events', { replace: true });
+          }
+          return;
+        } catch (err) {
+          console.error("Sign in error:", err);
           setError('Sign-in failed. Please try again.');
           setLoading(false);
           return;
         }
-
-       if (data.isAdmin) {
-  navigate('/admin-dashboard', { replace: true });
-} else if (data.hasEvents) {
-  navigate('/dashboard', { replace: true });
-} else {
-  navigate('/events', { replace: true });
-}
-        return;
       }
 
       // Fallback

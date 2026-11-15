@@ -10,6 +10,7 @@ const util = require('util');
 const nodemailer = require('nodemailer');
 const paypal = require('@paypal/checkout-server-sdk');
 const twilio = require("twilio");
+const twilioMessagingServiceSid = defineSecret("TWILIO_MESSAGING_SERVICE_SID");
 
 // ========================================================
 // SECRETS
@@ -1131,7 +1132,6 @@ exports.loginWithPhone = onCall(
       console.error(" loginWithPhone: admin lookup error:", error);
       isAdmin = false;
     }
-
     // --------------------------------------------------
     // 8. Check signedUpEvents — check EVERY likely key
     // --------------------------------------------------
@@ -1172,9 +1172,7 @@ exports.loginWithPhone = onCall(
       console.error(" loginWithPhone: createCustomToken error:", error);
       throw new HttpsError("internal", "Unable to complete sign-in.");
     }
-
     console.log(` loginWithPhone: issued token uid=${uid} isAdmin=${isAdmin} hasEvents=${hasEvents}`);
-
     return {
       success: true,
       customToken,
@@ -1234,8 +1232,7 @@ exports.loginWithPhone = onCall(
       );
     }
   }
-);
-       
+);      
 // ========================================================
 // TERMS SMS
 // ========================================================
@@ -1247,6 +1244,7 @@ exports.sendTermsSMS = onCall(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -1265,12 +1263,12 @@ exports.sendTermsSMS = onCall(
       twilioAuthToken.value()
     );
 
-    const message = `Welcome to Circuit! Please review our Terms of Service: https://circuit.dating/terms-of-service and Privacy Policy: https://circuit.dating.com/privacy-policy`;
+    const message = `Welcome to Circuit! Please review our Terms of Service: https://circuit.dating/terms-of-service and Privacy Policy: https://circuit.dating/privacy-policy`;
       try {
       await client.messages.create({
         body: message,
         to: phoneNumber,
-        from: twilioPhoneNumber.value(),
+        messagingServiceSid: twilioMessagingServiceSid.value(),
       });
 
       // Fetch user email to trigger Klaviyo
@@ -1307,6 +1305,7 @@ exports.sendPurchaseConfirmation = onCall(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -1337,7 +1336,7 @@ exports.sendPurchaseConfirmation = onCall(
       await client.messages.create({
         body: message,
         to: phoneNumber,
-        from: twilioPhoneNumber.value(),
+        messagingServiceSid: twilioMessagingServiceSid.value(),
       });
       // 1. Try to use the email passed from the frontend
       let targetEmail = email;
@@ -2170,6 +2169,7 @@ exports.promoteFromWaitlist = onDocumentDeleted(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -2314,7 +2314,7 @@ await createAdminNotification({
             await client.messages.create({
             body: message,
             to: phoneNumber,
-            from: twilioPhoneNumber.value(),
+            messagingServiceSid: twilioMessagingServiceSid.value(),
           });
           console.log(` Purchase confirmation SMS sent to ${phoneNumber}`);
           if (data.email) {
@@ -2417,6 +2417,7 @@ exports.cleanupExpiredClaims = onSchedule(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -2552,7 +2553,7 @@ if (promotedPhone) {
     await client.messages.create({
       body: message,
       to: promotedPhone,
-      from: twilioPhoneNumber.value(),
+      messagingServiceSid: twilioMessagingServiceSid.value(),
     });
     console.log(` SMS sent to promoted user ${nextEmail} (${promotedPhone})`);
   } catch (smsError) {
@@ -2641,8 +2642,8 @@ exports.sendWaitlistReminder = onSchedule(
       klaviyoApiKey,
       twilioAccountSid,
       twilioAuthToken,
-      twilioPhoneNumber,
-    ],
+      twilioMessagingServiceSid,
+     ],
   },
   async () => {
     const db = admin.firestore();
@@ -2785,7 +2786,7 @@ exports.sendWaitlistReminder = onSchedule(
               await twilioClient.messages.create({
                 body: smsMessage,
                 to: normalizedPhone,
-                from: twilioFrom,
+                messagingServiceSid: twilioMessagingServiceSid.value(),
               });
               console.log(` Waitlist reminder SMS sent to ${normalizedPhone} — ${minutesRemaining} minutes remaining.`);
             } catch (smsError) {
@@ -2830,7 +2831,7 @@ exports.send12HourReminder = onSchedule(
     schedule: "every 30 minutes",
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber, klaviyoApiKey],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber,twilioMessagingServiceSid, klaviyoApiKey],
   },
   async () => {
     const db = admin.firestore();
@@ -2886,7 +2887,7 @@ exports.send12HourReminder = onSchedule(
           await client.messages.create({
             body: msg,
             to: phone,
-            from: fromNumber,
+            messagingServiceSid: twilioMessagingServiceSid.value(),
           });
           console.log(` 12h reminder sent to ${phone}`);
           if (a.email) {
@@ -3744,6 +3745,7 @@ exports.claimWaitlistSpot = onCall(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -3851,9 +3853,9 @@ exports.claimWaitlistSpot = onCall(
           await client.messages.create({
             body: welcomeMessage,
             to: phoneNumber,
-            from: twilioPhoneNumber.value(),
+            messagingServiceSid: twilioMessagingServiceSid.value(),
           });
-          console.log(`✅ Welcome/Terms SMS sent to ${phoneNumber}`);
+          console.log(` Welcome/Terms SMS sent to ${phoneNumber}`);
         } catch (smsErr) {
           console.error('Welcome SMS failed (non-blocking):', smsErr);
         }
@@ -4028,6 +4030,7 @@ exports.computeMatches = onCall(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -4149,7 +4152,7 @@ exports.computeMatches = onCall(
             await twilioClient.messages.create({
               body: `⚡ You have a Spark with ${name2}! Log in to Circuit to send them a message: ${baseUrl}/dashboard/mysparks`,
               to: phone1,
-              from: twilioFrom,
+              messagingServiceSid: twilioMessagingServiceSid.value(),
             });        
             console.log(` Spark SMS sent to ${phone1}`);
             if (a1.email) {
@@ -4175,7 +4178,7 @@ exports.computeMatches = onCall(
             await twilioClient.messages.create({
               body: `⚡ You have a Spark with ${name1}! Log in to Circuit to send them a message: ${baseUrl}/dashboard/mysparks`,
               to: phone2,
-              from: twilioFrom,
+              messagingServiceSid: twilioMessagingServiceSid.value(),
             });
             console.log(` Spark SMS sent to ${phone2}`);
             if (a2.email) {
@@ -4222,6 +4225,7 @@ exports.autoComputeMatches = onSchedule(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -4341,6 +4345,7 @@ exports.sendEventSMS = onCall(
       twilioAccountSid,
       twilioAuthToken,
       twilioPhoneNumber,
+      twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
@@ -4444,7 +4449,7 @@ exports.sendEventSMS = onCall(
       await client.messages.create({
         body: smsBody,
         to: phoneNumber,
-        from: twilioPhoneNumber.value(),
+                messagingServiceSid: twilioMessagingServiceSid.value(),
       });
       console.log(` SMS sent to ${phoneNumber} for type: ${type}`);
 
@@ -4618,7 +4623,7 @@ exports.send15MinLobbySMS = onSchedule(
     schedule: "*/5 * * * *", // Runs every 5 minutes
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber, twilioMessagingServiceSid,],
   },
   async () => {
     const db = admin.firestore();
@@ -4646,13 +4651,14 @@ exports.send15MinLobbySMS = onSchedule(
 
           // SAFETY GUARD: Skip if they already got the 15-min text
           if (a.smsSent?.lobby) continue;
-          const outfitLink = `${WEB_APP_BASE_URL}/outfit/${eventDoc.id}/${encodeURIComponent(phone)}`;
-          const msg = `⏰ 15 minutes until Circuit starts! Please tap the link to check in and confirm your outfit: ${outfitLink}`;
+          // Inside exports.send15MinLobbySMS -> inside the attendee loop:
+          const singleLink = `${WEB_APP_BASE_URL}/outfit/${eventDoc.id}/${encodeURIComponent(phone)}`;
+          const msg = `⏰ 15 minutes until Circuit starts! If you haven't already, please tap the link we sent earlier to check in and confirm your outfit:\n${singleLink}`;
           try {
             await client.messages.create({
               body: msg,
               to: phone,
-              from: twilioPhoneNumber.value(),
+              messagingServiceSid: twilioMessagingServiceSid.value(),
             });
             console.log(` 15-min lobby reminder sent to ${phone}`);
             
@@ -4674,7 +4680,7 @@ exports.sendDayOfSMS = onSchedule(
     schedule: "*/5 * * * *",
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber, twilioMessagingServiceSid],
   },
   async () => {
     const db = admin.firestore();
@@ -4692,7 +4698,6 @@ exports.sendDayOfSMS = onSchedule(
       if (startTime && startTime > now && startTime <= twoHoursFromNow) {
         const attendeesSnap = await eventDoc.ref.collection('signedUpUsers').get();
 
-        // Format event details
         const zone = eventData.timeZone || 'America/New_York';
         const timeString = new Date(startTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
         const venueString = eventData.venue || eventData.location || 'the venue';
@@ -4701,42 +4706,27 @@ exports.sendDayOfSMS = onSchedule(
           const a = attendeeDoc.data();
           const phone = a.phoneNumber || a.userId;
           
-          // Skip if no phone or already sent
           if (!phone || a.smsSent?.dayOfPromptSent) continue; 
 
-          // --- MESSAGE 1: What to expect ---
-          await client.messages.create({
-            body: `Hi ${a.firstName || 'there'}! Tonight is your Circuit Speed Dating event. Here is what to expect:\n\n• You'll go on multiple 6-minute dates.\n• We'll text you when each round starts.\n• At the end, you'll pick your top 3 matches!`,
-            to: phone, from: twilioPhoneNumber.value(),
-          });
-          // --- MESSAGE 2: The Introduction (fake delay for realism) ---
-          await new Promise(r => setTimeout(r, 2000)); 
-          await client.messages.create({
-            body: `This is your host, Mpho. I'll be guiding you through the rounds tonight to make sure everything runs smoothly.`,
-            to: phone, from: twilioPhoneNumber.value(),
-          });
-
-          // --- MESSAGE 3: Event Details ---
-          await new Promise(r => setTimeout(r, 2000)); 
-          await client.messages.create({
-            body: `📍 ${venueString}\n⏰ Dates start at ${timeString}.\n\nPlease arrive 15 minutes early to park, dine, and check in with us.`,
-            to: phone, from: twilioPhoneNumber.value(),
-          });
-
-          // --- MESSAGE 4: The Prompt ---
-          await new Promise(r => setTimeout(r, 2000)); 
-          await client.messages.create({
-            body: `Reply YES to confirm you have received the message above.`,
-            to: phone, from: twilioPhoneNumber.value(),
-          });
-
-          // Mark as sent and save the timestamp for the 15-min retry logic
+          // Set flag first to prevent spam
           await attendeeDoc.ref.update({ 
             'smsSent.dayOfPrompt': true,
             'smsSent.dayOfPromptSentAt': now 
           });
-          
-          console.log(`Multi-part SMS sent to ${phone}`);
+
+          // ONE COMBINED MESSAGE
+          const msg = `Hi ${a.firstName || 'there'}! This is Mpho from Circuit Dating 😊\n\nTonight is the night! Here is what to expect: You'll go on multiple 6-minute dates. We will text you when rounds start. At the end, you'll pick your top 3 matches!\n\n📍 Venue: ${venueString}\nPlease arrive AT LEAST 15 MINUTES EARLY to park, grab a drink, and check-in.\n\nDates start at ${timeString} sharp 🕖\n\nPLEASE REPLY "yes" to confirm you received this and will arrive early!`;
+
+          try {
+            await client.messages.create({
+              body: msg,
+              to: phone,
+              messagingServiceSid: twilioMessagingServiceSid.value(),
+            });
+            console.log(`Main details SMS sent to ${phone}`);
+          } catch (err) {
+            console.error(`Failed to send to ${phone}:`, err);
+          }
         }
       }
     }
@@ -4809,67 +4799,69 @@ exports.autoGenerateRounds = onSchedule(
   }
 );
 // ========================================================
-// 1. TWILIO INBOUND SMS WEBHOOK (Listens for "YES")
+// TWILIO INBOUND SMS WEBHOOK (Listens for "YES")
 // ========================================================
 exports.twilioSmsWebhook = onRequest(
   {
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
   },
   async (req, res) => {
-    // Twilio sends form-urlencoded data
     const fromPhone = req.body.From;
     const messageBody = (req.body.Body || "").trim().toUpperCase();
 
     console.log(`Inbound SMS from ${fromPhone}: ${messageBody}`);
 
-    if (!fromPhone) {
-      return res.status(400).send('Missing From number');
-    }
-
-    // Twilio expects a 200 OK with TwiML to avoid errors
     res.set('Content-Type', 'text/xml');
     res.status(200).send('<Response></Response>');
 
+    if (!fromPhone) return;
+
     try {
       const db = admin.firestore();
-      
-      // Find the user by phone number
       const userSnap = await db.collection('users').doc(fromPhone).get();
       if (!userSnap.exists) return;
 
-      // Only process if they replied YES
       if (messageBody === 'YES') {
-        // Check if they already confirmed to prevent double-texting
         if (userSnap.data().attendingConfirmed === true) return;
 
-        // 1. Mark as confirmed in Firestore
         await userSnap.ref.update({ attendingConfirmed: true });
 
-        // 2. Find their upcoming event to get the outfit link
         const latestEventId = userSnap.data().latestEventId;
         if (!latestEventId) return;
 
         const eventDoc = await db.collection('events').doc(latestEventId).get();
         const eventData = eventDoc.data() || {};
         
-        // Find their attendee doc to get the exact doc ID for the outfit link
-        const attendeesSnap = await db.collection('events').latestEventId.collection('signedUpUsers')
+        const attendeesSnap = await db.collection('events').doc(latestEventId).collection('signedUpUsers')
           .where('phoneNumber', '==', fromPhone).get();
           
         if (!attendeesSnap.empty) {
           const attendeeId = attendeesSnap.docs[0].id;
-          
-          // 3. Send the final "Thank You" message with the Outfit Link
           const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
-          const outfitLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
+          const singleLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
           
+          // --- TEXT 1: The Link ---
           await client.messages.create({
-            body: `Thank you for confirming! We can't wait to see you tonight. 🎉\n\nPlease take 60 seconds to submit your outfit description so your dates can spot you: ${outfitLink}`,
+            body: `Great! Thank you for confirming. Please open the following web link and input your description now, so we can start to set up your pairings. 🌟\n${singleLink}`,
             to: fromPhone,
-            from: twilioPhoneNumber.value(),
+            messagingServiceSid: twilioMessagingServiceSid.value(),
           });
+
+          await new Promise(r => setTimeout(r, 2000)); 
+
+          // --- TEXT 2: The Arrival Instructions ---
+          const zone = eventData.timeZone || 'America/New_York';
+          const startTime = eventData.startTime?.toMillis?.() || eventData.startTime;
+          const lateTime = new Date(startTime - 15 * 60 * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
+
+          await client.messages.create({
+            body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link. If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.\n\nAlso, if your nickname doesn't display correctly, reply here.`,
+            to: fromPhone,
+            messagingServiceSid: twilioMessagingServiceSid.value(),
+          });
+          
           console.log(`Confirmation & Outfit link sent to ${fromPhone}`);
         }
       }
@@ -4879,30 +4871,29 @@ exports.twilioSmsWebhook = onRequest(
   }
 );
 // ========================================================
-// 2. 15-MINUTE RETRY FOR UNCONFIRMED GUESTS
+// 15-MINUTE RETRY FOR UNCONFIRMED GUESTS
 // ========================================================
 exports.retryUnconfirmedSMS = onSchedule(
   {
-    schedule: "*/5 * * * *", // Runs every 5 mins
+    schedule: "*/5 * * * *",
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber, twilioMessagingServiceSid],
   },
   async () => {
     const db = admin.firestore();
     const now = Date.now();
     const fifteenMinsAgo = now - 15 * 60 * 1000;
-
-    // Look for events happening in the next 4 hours
     const fourHoursFromNow = now + 4 * 60 * 60 * 1000;
+    
     const eventsSnap = await db.collection('events').get();
+    const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
 
     for (const eventDoc of eventsSnap.docs) {
       const eventData = eventDoc.data();
       let startTime = eventData.startTime?.toMillis?.() || eventData.startTime;
       if (typeof startTime === 'string') startTime = new Date(startTime).getTime();
 
-      // Only process events starting soon
       if (startTime && startTime > now && startTime <= fourHoursFromNow) {
         const attendeesSnap = await eventDoc.ref.collection('signedUpUsers').get();
         
@@ -4911,25 +4902,20 @@ exports.retryUnconfirmedSMS = onSchedule(
           const phone = a.phoneNumber || a.userId;
           const firstPromptSentAt = a.smsSent?.dayOfPromptSentAt;
           
-          // Check if they got the prompt, haven't confirmed, and 15 mins have passed
           if (phone && firstPromptSentAt && firstPromptSentAt < fifteenMinsAgo && !a.attendingConfirmed) {
-            
-            // Check if we already sent the retry
             if (a.smsSent?.dayOfRetrySent) continue;
 
-            const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
-            const timeString = new Date(startTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: eventData.timeZone || 'America/New_York' });
-            
-            const retryMsg = `Just checking in! Please reply YES to confirm you received the details for tonight's Circuit event at ${timeString}.`;
+            // Set flag first
+            await attendeeDoc.ref.update({ 'smsSent.dayOfRetrySent': true });
+
+            const retryMsg = `Hi ${a.firstName || 'there'}, confirming you received the text above? If so, PLEASE REPLY "yes" – Mpho @ Circuit`;
 
             try {
               await client.messages.create({
                 body: retryMsg,
                 to: phone,
-                from: twilioPhoneNumber.value(),
+                messagingServiceSid: twilioMessagingServiceSid.value(),
               });
-              // Mark as sent so we don't spam them
-              await attendeeDoc.ref.update({ 'smsSent.dayOfRetrySent': true });
               console.log(`Retry SMS sent to ${phone}`);
             } catch (err) {
               console.error(`Failed to send retry to ${phone}:`, err);
@@ -5014,7 +5000,7 @@ exports.onEventCreatedSendNewsletter = onDocumentCreated(
       if (!response.ok) {
         console.error("Klaviyo Newsletter Event Error:", await response.text());
       } else {
-        console.log(`✅ "New Event Announced" sent to Klaviyo for ${eventData.location}`);
+        console.log(` "New Event Announced" sent to Klaviyo for ${eventData.location}`);
       }
     } catch (error) {
       console.error("Error triggering newsletter:", error);
