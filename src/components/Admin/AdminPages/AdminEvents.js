@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../../../pages/firebaseConfig';
 import { collection, getDocs, deleteDoc, doc, addDoc, updateDoc, query, where, getDoc, increment } from 'firebase/firestore';
-import { FaSearch, FaTrash, FaPlus, FaEdit, FaHeart, FaClock } from 'react-icons/fa'; // ✅ NEW: added FaClock
+import { FaSearch, FaTrash, FaPlus, FaEdit, FaHeart, FaClock } from 'react-icons/fa'; 
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { DateTime } from 'luxon';
 import { signOutFromEvent, calculateActualCounts, reconcileCounts, clearLatestEventIdIfNeeded } from '../../../utils/eventSpotsUtils';
@@ -36,6 +36,7 @@ const AdminEvents = () => {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [hoverEventId, setHoverEventId] = useState(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  
   const [newEvent, setNewEvent] = useState({
     eventID: '',
     location: '',
@@ -51,11 +52,13 @@ const AdminEvents = () => {
     endTime: '',
     capacity: '',
     status: 'upcoming',
+    price: 28, // 🔥 NEW: Default price
     roundDurationSeconds: 360,
     breakDurationSeconds: 240, 
     noShowBreakSeconds: 540,
     icebreakers: Array(15).fill(''),
   });
+  
   const [showUsersModal, setShowUsersModal] = useState(false);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [eventUsers, setEventUsers] = useState([]);
@@ -63,26 +66,15 @@ const AdminEvents = () => {
   const [selectedUserToDelete, setSelectedUserToDelete] = useState(null);
   const [deletingUser, setDeletingUser] = useState(false);
   const [computingEventId, setComputingEventId] = useState(null);
-  const [generatingRounds, setGeneratingRounds] = useState(null); // ✅ NEW: state for generate rounds
+  const [generatingRounds, setGeneratingRounds] = useState(null); 
 
   const LOCATION_OPTIONS = [
-    'Atlanta',
-    'Chicago',
-    'Dallas',
-    'Houston',
-    'Los Angeles',
-    'Miami',
-    'New York City',
-    'San Francisco / Bay Area',
-    'Seattle',
-    'Washington D.C.'
+    'Atlanta', 'Chicago', 'Dallas', 'Houston', 'Los Angeles', 'Miami',
+    'New York City', 'San Francisco / Bay Area', 'Seattle', 'Washington D.C.'
   ];
 
   const AUDIENCE_OPTIONS = [
-    'Men & Women',
-    'Queer Women',
-    'Queer Men',
-    'Queer Men & Women'
+    'Men & Women', 'Queer Women', 'Queer Men', 'Queer Men & Women'
   ];
 
   const STATUS_OPTIONS = ['upcoming', 'live', 'complete'];
@@ -140,8 +132,9 @@ const AdminEvents = () => {
       ...event,
       capacity: event.capacity || '',
       status: event.status || 'upcoming',
+      price: event.price !== undefined ? event.price : 28, // 🔥 NEW: Fallback price
       roundDurationSeconds: event.roundDurationSeconds || 360,
-      breakDurationSeconds: event.breakDurationSeconds || 240, // ✅ Step 1 fix
+      breakDurationSeconds: event.breakDurationSeconds || 240, 
       noShowBreakSeconds: event.noShowBreakSeconds || 540,
       icebreakers: Array.isArray(event.icebreakers) && event.icebreakers.length > 0
         ? event.icebreakers
@@ -166,7 +159,6 @@ const AdminEvents = () => {
     }
   };
 
-  //  Handler for generating rounds
 const handleGenerateRounds = async (eventId) => {
   try {
     setGeneratingRounds(eventId);
@@ -404,14 +396,12 @@ const handleGenerateRounds = async (eventId) => {
     }
   };
 
-  // handleAddEvent with parseInt for spots and breakDuration 240
   const handleAddEvent = async (e) => {
     e.preventDefault();
     try {
-           const eventData = { ...newEvent };
+      const eventData = { ...newEvent };
       if (eventData.eventFormat === 'in-person') {
         const eventZone = cityToTimeZone[eventData.location] || 'America/New_York';
-        // Use Luxon to parse the input in the event's specific timezone
         if (eventData.startTime) {
           eventData.startTime = DateTime.fromISO(eventData.startTime, { zone: eventZone }).toMillis();
         }
@@ -422,9 +412,11 @@ const handleGenerateRounds = async (eventId) => {
       // Parse spots to numbers
       const menSpots = parseInt(eventData.menSpots, 10) || 0;
       const womenSpots = parseInt(eventData.womenSpots, 10) || 0;
+      const price = parseFloat(newEvent.price) || 0; // 🔥 NEW
 
       const docRef = await addDoc(collection(db, 'events'), {
         ...eventData,
+        price, // 🔥 NEW
         timeZone: cityToTimeZone[eventData.location] || 'America/New_York', 
         menSpots,
         womenSpots,
@@ -456,6 +448,7 @@ const handleGenerateRounds = async (eventId) => {
         endTime: '',
         capacity: '',
         status: 'upcoming',
+        price: 28, // 🔥 NEW
         roundDurationSeconds: 360,
         breakDurationSeconds: 240,
         noShowBreakSeconds: 540,
@@ -466,18 +459,18 @@ const handleGenerateRounds = async (eventId) => {
       console.error('Error adding event:', error);
     }
   };
-  //  handleUpdateEvent with parseInt and breakDuration 240
+
   const handleUpdateEvent = async (e) => {
     e.preventDefault();
     try {
-      // Parse spots to numbers
       const menSpots = parseInt(selectedEvent.menSpots, 10) || 0;
       const womenSpots = parseInt(selectedEvent.womenSpots, 10) || 0;
+      const price = parseFloat(selectedEvent.price) || 0; // 🔥 NEW
+      
       const eventZone = cityToTimeZone[selectedEvent.location] || 'America/New_York';
       let finalStartTime = selectedEvent.startTime;
       let finalEndTime = selectedEvent.endTime;
 
-      // If they edited the times as text strings, convert them using the event's timezone
       if (selectedEvent._startTimeLocal) {
         finalStartTime = DateTime.fromISO(selectedEvent._startTimeLocal, { zone: eventZone }).toMillis();
       }
@@ -487,7 +480,8 @@ const handleGenerateRounds = async (eventId) => {
 
       await updateDoc(doc(db, 'events', selectedEvent.id), {
         ...selectedEvent,
-        timeZone: cityToTimeZone[selectedEvent.location] || 'America/New_York', // 🔥 SAVE THE TIMEZONE
+        price, // 🔥 NEW
+        timeZone: cityToTimeZone[selectedEvent.location] || 'America/New_York', 
         startTime: finalStartTime,
         endTime: finalEndTime,
         menSpots,
@@ -495,7 +489,7 @@ const handleGenerateRounds = async (eventId) => {
         capacity: parseInt(selectedEvent.capacity) || 0,
         status: selectedEvent.status || 'upcoming',
         roundDurationSeconds: selectedEvent.roundDurationSeconds || 360,
-        breakDurationSeconds: selectedEvent.breakDurationSeconds || 240, // ✅ Step 1 fix
+        breakDurationSeconds: selectedEvent.breakDurationSeconds || 240, 
         noShowBreakSeconds: selectedEvent.noShowBreakSeconds || 540,
         icebreakers: selectedEvent.icebreakers || ['', '', '', '', '', '', '', ''],
       });
@@ -505,7 +499,7 @@ const handleGenerateRounds = async (eventId) => {
       console.error('Error updating event:', error);
     }
   };
-// Force men/women spots equal for queer events
+
 if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
   const t = parseInt(selectedEvent.totalSpots || selectedEvent.menSpots || selectedEvent.womenSpots, 10) || 0;
   selectedEvent.menSpots = t;
@@ -674,7 +668,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                 filteredEvents.map(evt => (
                   <tr key={evt.id} className="hover:bg-gray-50">
                     {(() => {
-                      // Force the table to display times in the Event's timezone
                       const eventZone = cityToTimeZone[evt.location] || 'America/New_York';
                       const startDt = evt.startTime ? DateTime.fromMillis(Number(evt.startTime)).setZone(eventZone) : null;
                       const endDt = evt.endTime ? DateTime.fromMillis(Number(evt.endTime)).setZone(eventZone) : null;                   
@@ -754,7 +747,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                               >
                                 <FaTrash className="w-4 h-4" />
                               </button>
-                              {/* Generate Rounds button */}
                               <button
                                 onClick={() => handleGenerateRounds(evt.id)}
                                 disabled={generatingRounds === evt.id}
@@ -913,7 +905,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                 </select>
               </div>
 
-              {/* Spots Section – conditional based on audience */}
               {isQueerAudience(newEvent.audience) ? (
                 <div className="flex flex-col gap-1">
                   <label className="text-sm font-medium text-gray-700">Total Spots</label>
@@ -981,6 +972,19 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                   <option value="" disabled>Select audience</option>
                   {AUDIENCE_OPTIONS.map(audience => (<option key={audience} value={audience}>{audience}</option>))}
                 </select>
+              </div>
+
+              {/* 🔥 NEW: Ticket Price Field */}
+              <div className="flex flex-col gap-1">
+                <label className="text-sm font-medium text-gray-700">Ticket Price ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={newEvent.price}
+                  onChange={(e) => setNewEvent({ ...newEvent, price: e.target.value })}
+                  required
+                />
               </div>
 
               <div className="flex flex-col gap-1">
@@ -1177,7 +1181,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                 </select>
               </div>
 
-              {/* Spots Section – conditional based on audience */}
               {isQueerAudience(selectedEvent.audience) ? (
                 <div className="flex flex-col gap-1">
                   <label className="text-sm font-medium text-gray-700">Total Spots</label>
@@ -1244,6 +1247,19 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                   <option value="" disabled>Select audience</option>
                   {AUDIENCE_OPTIONS.map(audience => (<option key={audience} value={audience}>{audience}</option>))}
                 </select>
+              </div>
+
+              {/* 🔥 NEW: Ticket Price Field */}
+              <div className="flex flex-col gap-1">
+                <label className="text-sm font-medium text-gray-700">Ticket Price ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={selectedEvent.price || 0}
+                  onChange={(e) => setSelectedEvent({ ...selectedEvent, price: e.target.value })}
+                  required
+                />
               </div>
 
               <div className="flex flex-col gap-1">

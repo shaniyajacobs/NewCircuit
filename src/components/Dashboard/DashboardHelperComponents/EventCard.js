@@ -414,40 +414,9 @@ const isQueerAudience = (audience) => {
             </div>
           </div>
         </div>
-
-        {/* Button Logic – Upcoming shows Cancel Registration */}
-                {type === 'upcoming' ? (
-          canCancel ? (
-            <button
-              onClick={() => onCancel && onCancel(event.firestoreID)}
-              className="
-                bg-red-500 
-                text-white 
-                font-medium 
-                hover:bg-red-600 
-                transition-colors 
-                text-left
-                rounded-lg
-                py-2 sm:py-2 xl:py-2 2xl:py-2
-                px-6 sm:px-5 xl:px-5 2xl:px-5
-                font-poppins
-                leading-normal
-                text-[12px] sm:text-[12px] lg:text-[14px] 2xl:text-[16px]
-              "
-            >
-              Cancel Registration
-            </button>
-          ) : (
-            <p
-              className="
-                text-gray-500 italic
-                font-poppins leading-normal
-                text-[12px] sm:text-[12px] lg:text-[14px] 2xl:text-[16px]
-              "
-            >
-              Cancellation window closed (48 hours after signup).
-            </p>
-          )
+        {/* Button Logic – Upcoming shows nothing now */}
+        {type === 'upcoming' ? (
+          <div></div> // Just an empty div so the layout doesn't break
         ) : (
           <button
             disabled={joining || (shouldShowWaitlist && waitlistClicked)}

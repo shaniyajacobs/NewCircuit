@@ -29,9 +29,9 @@ const questions = [
   [
     'How do Circuit events run?',
     'How do sparks work?',
-    'What are AI-powered spark suggestions?',
+    'Will there be a host at the event?',
     'What happens if my event doesn’t fill up?',
-    //'What’s the “Third Date On Us” program?',
+    'What should I expect at a Circuit event?'
   ],
   // Pricing
   [
@@ -39,35 +39,35 @@ const questions = [
     'Do you offer refunds?',
     'Are there any hidden fees?',
     'Do I have to pay extra to message my sparks?',
-    'What about the free drink on the third date?'
+    'Are food and drinks included?'
   ],
 ];
 
 const answers = [
   // General Questions answers
   [
-    'Our events are grouped by age ranges (25–34, 35–44, and 45–55). While we encourage participants to stay within their age group, you’re welcome to join a different range if it feels like a better fit. For example, a 33-year-old may prefer the 35–44 group, or a 58-year-old may still choose the 45–55 group.',
+    'Our events are organized by age groups to help bring together singles who are in similar stages of life. While we encourage participants to choose the age group that best fits them, our ranges are flexible. If you feel another age group is a better fit, you’re welcome to join that event!',
     'Not necessarily! Events are organized by city so participants can meet locally, but if you’re willing to travel, you can join an event in a nearby city. For example, someone from San Diego can register for a Los Angeles event.',
-    'Circuit is open to singles ages 25–55 who are looking for intentional, face-to-face connections.',
-    'Just a computer or tablet with a camera, microphone, and a stable internet connection. No fancy setup needed. Just bring yourself.',
-    'All participants register with verified profiles, and every event is hosted and monitored by a trained Circuit host. We also have community guidelines to ensure a respectful, safe experience.',
-    'Don’t worry, even the best connections take time. If you don’t receive a mutual spark during an event, you’ll still have had amazing conversations and practice putting yourself out there. You’re always welcome to join another event, and the personality indicator will continue refining your top 3 AI-powered suggestions.'
+    'Circuit is open to singles ages 25–60 who are looking for intentional, face-to-face connections.',
+    'You\'ll just need a smartphone with internet access and enough battery to get through the event. Your phone will guide you through the experience with round pairings, prompts, and instructions. We recommend arriving with your phone fully charged!',
+    'Circuit events are designed to create a respectful and welcoming environment for everyone. Although events are hostless, remote Circuit support will be available throughout the experience if you need assistance. We also encourage participants to follow our community guidelines and use good judgment when sharing personal information or making plans outside of Circuit events.',
+    'Don\'t worry, even the best connections take time. Every speed date is a new connection, even if it doesn\'t turn into a mutual spark. After the event, you\'ll select up to three people you\'d like to stay in touch with. If someone selects you too, you\'ll have a spark! And even if you don\'t receive any mutual sparks, you\'ve still had the chance to meet new people, enjoy great conversations, and put yourself out there. There\'s always another Circuit event around the corner!'
   ],
   // How it works answers
   [
-    'Each event lasts about 90 minutes. You’ll rotate through up to 10 speed dates, each lasting 6 minutes, with breaks in between and guidance from your host.',
-    'After the event, you’ll choose up to 3 connections. If the other person selects you too, it’s a spark! You and your spark can start messaging right away.',
-    'When you create your profile, you’ll take a short personality indicator. Our system uses those results to suggest your top 3 likely sparks from the event, but you’re always free to choose your own.',
-    'To keep things balanced, we require a good attendance ratio. If fewer than 6 quality dates per participant can be guaranteed, your event will be rescheduled and your ticket will be valid for the new date.',
-    //'If you and a spark go on 2 dates together and send us a quick photo proof, Circuit will treat you both to a free drink at one of our partnered restaurants.',
+    'Most events last between 1.5- 2 hours and include between 6- 9 short, one-on-one conversations. Each round typically lasts six minutes, with breaks in between. Instead of an in-person host leading the rounds, your phone will guide you through the experience with your pairings, prompts, and instructions. Remote Circuit support will be available throughout the event if you need help.',
+    'After the event, you\'ll have the opportunity to select up to three people you\'d like to stay in touch with and get to know better. If someone you select also selects you, it\'s a spark! You\'ll both be notified, and messaging will unlock through Circuit.',
+    'Circuit speed dating events are designed to be hostless, so there won\'t be an in-person host leading the rounds. Your phone will provide your round pairings, conversation prompts, and instructions to keep everything running smoothly. Remote Circuit support will be available throughout the event if you need assistance.',
+    'We aim to maintain a balanced number of participants so everyone has a meaningful experience. If registration doesn\'t meet our minimum attendance or balance requirements, Circuit may reschedule or cancel the event. If that happens, we\'ll notify you and provide the applicable ticket transfer or refund options.',
+    'Come ready to meet new people and enjoy a series of face-to-face conversations! Once you arrive, you\'ll use your phone to follow your assigned pairings and prompts throughout the event. There\'s no need to plan your conversations in advance. Just bring an open mind, a charged phone, and a willingness to connect.'
   ],
   // Pricing answers
   [
-    'Afternoon events are $28 and evening events are $38. Each ticket includes your full speed dating experience, host guidance, and access to messaging if sparks are mutual.',
-    'Tickets are non-refundable. If a customer cancels within 48 hours of the event, a credit will be applied toward a future event. If Circuit reschedules an event, your ticket will automatically transfer or you can request a refund.',
-    'Nope! The ticket price covers a full event.',
-    'Not at all. Messaging with your sparks is included in your ticket price.',
-    'That’s truly free. Once you and your spark qualify, Circuit covers the cost of your third-date cocktails or appetizers at our partnered restaurants.'
+    'Ticket prices vary depending on the event, venue, and experience. You\'ll find the price listed on each event page before checkout. Your ticket includes admission to the event and access to Circuit\'s connection selection and messaging features if your selections are mutual.',
+    'Tickets are generally non-refundable. If you cancel within 48 hours of the event, a credit may be applied toward a future event in accordance with our cancellation policy. If Circuit reschedules an event, your ticket will transfer to the new date or you can request a refund.',
+    'Nope! Your ticket price covers admission to the event and the experience outlined in the event listing. Any additional purchases, such as food or drinks, are separate.',
+    'Not at all. Messaging with your sparks is included in your ticket price. Once you and another attendee select each other, you can start messaging through Circuit.',
+    'Food and drinks are not included in your ticket price. As a courtesy to our venue partners, we ask that each attendee purchase at least one drink during the event. You\'re welcome to purchase additional food or drinks directly from the venue!'
   ],
 ];
 
@@ -145,4 +145,4 @@ const FAQPage = () => {
   );
 };
 
-export default FAQPage; 
+export default FAQPage;

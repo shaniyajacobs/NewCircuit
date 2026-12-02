@@ -3,11 +3,9 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { PayPalButtons, PayPalScriptProvider } from '@paypal/react-paypal-js';
 import { doc, setDoc, updateDoc, increment, collection, query, where, getDocs, getDoc, serverTimestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { db, functions } from '../firebaseConfig';
-import { auth } from '../firebaseConfig';
+import { db, functions, auth } from '../firebaseConfig';
 import styles from './Checkout.module.css';
 
-// Queer-aware ticket label
 const getTicketLabel = (gender) => {
   if (!gender) return 'Ticket';
   const g = gender.toLowerCase();
@@ -43,8 +41,6 @@ const Checkout = () => {
     slug,
   } = location.state || {};
 
-  const [savedUserId, setSavedUserId] = useState(null);
-
   const userPhone = phoneNumber || (uid && uid.startsWith('+') ? uid : '');
 
   const [discountCode, setDiscountCode] = useState('');
@@ -57,26 +53,25 @@ const Checkout = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  // PayPal client ID fetched from Firebase secret via Cloud Function
-  const [paypalClientId, setPaypalClientId] = useState(null);
+  // 🔥 SPEED OPTIMIZATION: Check local storage immediately on initial render
+  const [paypalClientId, setPaypalClientId] = useState(() => {
+    return localStorage.getItem('paypalClientId') || null;
+  });
 
-  const finalPrice = Math.max(0, (price || 28) - discountAmount);
+  // 🔥 Removed hardcoded $28 fallback
+  const basePrice = price !== undefined ? Number(price) : 0;
+  const finalPrice = Math.max(0, basePrice - discountAmount);
   const isFree = finalPrice === 0;
 
-  // Redirect if no event selected
   useEffect(() => {
     if (!eventId) {
       navigate('/events');
     }
   }, [eventId, navigate]);
 
-  //Fetch PayPal Client ID from Cloud Function (uses Firebase secret)
   useEffect(() => {
-    const cached = localStorage.getItem('paypalClientId');
-    if (cached) {
-      setPaypalClientId(cached);
-      return;
-    }
+    // If we already have it from cache, don't fetch again
+    if (paypalClientId) return;
 
     const fetchClientId = async () => {
       try {
@@ -85,16 +80,13 @@ const Checkout = () => {
         if (res.data?.clientId) {
           setPaypalClientId(res.data.clientId);
           localStorage.setItem('paypalClientId', res.data.clientId);
-        } else {
-          console.error('No PayPal client ID returned');
         }
       } catch (err) {
         console.error('Failed to fetch PayPal client ID:', err);
       }
     };
-
     fetchClientId();
-  }, []);
+  }, [paypalClientId]);
 
   const formatEventDate = () => {
     if (!date) return 'Date TBD';
@@ -102,9 +94,6 @@ const Checkout = () => {
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
-  // =============================================================
-  // Discount code validation
-  // =============================================================
   const handleApplyDiscount = async () => {
     if (!discountCode.trim()) {
       setDiscountError('Please enter a discount code');
@@ -152,7 +141,7 @@ const Checkout = () => {
 
         const discountValue = data.value || 0;
         if (data.type === 'percentage') {
-          const discountAmountCalculated = (price || 28) * (discountValue / 100);
+          const discountAmountCalculated = basePrice * (discountValue / 100);
           const roundedDiscount = Math.round(discountAmountCalculated * 100) / 100;
           setDiscountAmount(roundedDiscount);
           setDiscountApplied(true);
@@ -177,9 +166,6 @@ const Checkout = () => {
     }
   };
 
-  // =============================================================
-  // Payment success handler (PayPal + free ticket + waitlist claim)
-  // =============================================================
   const handlePaymentSuccess = async (details) => {
     setLoading(true);
     setError('');
@@ -195,17 +181,11 @@ const Checkout = () => {
     }
 
     try {
-      // Waitlist claim (if applicable)
       if (isClaim && token && email) {
         try {
           const functionsInst = getFunctions();
           const claimFn = httpsCallable(functionsInst, 'claimWaitlistSpot');
-          await claimFn({
-            eventId,
-            email,
-            token,
-          });
-          console.log(' Waitlist spot claimed successfully');
+          await claimFn({ eventId, email, token });
         } catch (claimErr) {
           console.error(' Claim error:', claimErr);
           setError('Failed to claim your waitlist spot. Please contact support.');
@@ -214,7 +194,6 @@ const Checkout = () => {
         }
       }
 
-      // Increment discount usage
       if (discountApplied && discountId) {
         try {
           const discountDocRef = doc(db, 'discounts', discountId);
@@ -228,7 +207,6 @@ const Checkout = () => {
         }
       }
 
-      // Create attendee record
       const attendeeRef = doc(db, 'events', eventId, 'attendees', userId);
       await setDoc(attendeeRef, {
         userId: userId,
@@ -252,7 +230,6 @@ const Checkout = () => {
         claimedFromWaitlist: isClaim || false,
       });
 
-      // Add to signedUpUsers subcollection
       const signedUpUserRef = doc(db, 'events', eventId, 'signedUpUsers', userId);
       await setDoc(signedUpUserRef, {
         userId: userId,
@@ -263,69 +240,60 @@ const Checkout = () => {
         phoneNumber: userPhone || authUser?.phoneNumber || '',
       });
 
-      // Update event spot counts (only if not a waitlist claim)
       if (!isClaim) {
         const eventRef = doc(db, 'events', eventId);
         const updateData = {};
         const genderLower = selectedGender?.toLowerCase();
 
         if (genderLower === 'female' || genderLower === 'women') {
-  updateData.womenSpots = increment(-1);
-  updateData.womenSignupCount = increment(1);
-} else if (genderLower === 'male' || genderLower === 'men') {
-  updateData.menSpots = increment(-1);
-  updateData.menSignupCount = increment(1);
-} else if (
-  genderLower === 'queer men' ||
-  genderLower === 'queer women' ||
-  genderLower === 'queer'
-) {
-  // decrement BOTH sides (they're stored as the same total)
-  updateData.menSpots = increment(-1);
-  updateData.womenSpots = increment(-1);
-  updateData.menSignupCount = increment(1);
-  updateData.womenSignupCount = increment(1);
-} else {
-  updateData.spotsRemaining = increment(-1);
-}
+          updateData.womenSpots = increment(-1);
+          updateData.womenSignupCount = increment(1);
+        } else if (genderLower === 'male' || genderLower === 'men') {
+          updateData.menSpots = increment(-1);
+          updateData.menSignupCount = increment(1);
+        } else if (
+          genderLower === 'queer men' ||
+          genderLower === 'queer women' ||
+          genderLower === 'queer'
+        ) {
+          updateData.menSpots = increment(-1);
+          updateData.womenSpots = increment(-1);
+          updateData.menSignupCount = increment(1);
+          updateData.womenSignupCount = increment(1);
+        } else {
+          updateData.spotsRemaining = increment(-1);
+        }
         await updateDoc(eventRef, updateData);
       }
-// ============================================================
-// 4. Update user document (using userId = phone number)
-// ============================================================
-const userRef = doc(db, 'users', userId);
 
-// Check if this is a brand-new user so we can set createdAt once
-const existingUserSnap = await getDoc(userRef);
-const isNewUser = !existingUserSnap.exists();
-// Generate a dashboard token if they don't have one
-let existingToken = existingUserSnap.exists() ? existingUserSnap.data().dashboardToken : null;
-if (!existingToken) {
-  existingToken = Math.random().toString(36).substring(2, 10);
-}
+      const userRef = doc(db, 'users', userId);
+      const existingUserSnap = await getDoc(userRef);
+      const isNewUser = !existingUserSnap.exists();
+      let existingToken = existingUserSnap.exists() ? existingUserSnap.data().dashboardToken : null;
+      if (!existingToken) {
+        existingToken = Math.random().toString(36).substring(2, 10);
+      }
 
-const userUpdate = {
-  eventsAttended: increment(1),
-  latestEventId: eventId,
-  phoneNumber: userPhone,
-  preferencesComplete: true,
-  quizComplete: true,
-  locationSet: true,
-  displayName: firstName ? `${firstName} ${lastName || ''}`.trim() : '',
-  email: email || '',
-  gender: selectedGender || 'Unknown',
-  updatedAt: serverTimestamp(),
-  dashboardToken: existingToken, // Save the token
-};
+      const userUpdate = {
+        eventsAttended: increment(1),
+        latestEventId: eventId,
+        phoneNumber: userPhone,
+        preferencesComplete: true,
+        quizComplete: true,
+        locationSet: true,
+        displayName: firstName ? `${firstName} ${lastName || ''}`.trim() : '',
+        email: email || '',
+        gender: selectedGender || 'Unknown',
+        updatedAt: serverTimestamp(),
+        dashboardToken: existingToken, 
+      };
 
-// Only set createdAt the first time they check out
-if (isNewUser) {
-  userUpdate.createdAt = serverTimestamp(); 
-}
+      if (isNewUser) {
+        userUpdate.createdAt = serverTimestamp(); 
+      }
 
-await setDoc(userRef, userUpdate, { merge: true });
+      await setDoc(userRef, userUpdate, { merge: true });
 
-      // Add to user's signedUpEvents subcollection
       const signedUpEventRef = doc(db, 'users', userId, 'signedUpEvents', eventId);
       await setDoc(signedUpEventRef, {
         eventID: eventId,
@@ -335,21 +303,18 @@ await setDoc(userRef, userUpdate, { merge: true });
         eventTime: time || null,
         eventLocation: city || 'TBD',
         eventAgeRange: ageRange || 'All',
-        //  queer-aware ticket label
         eventType: selectedGender ? getTicketLabel(selectedGender) + " Ticket" : 'General',
         claimedFromWaitlist: isClaim || false,
       }, { merge: true });
 
-      console.log(' Event added to signedUpEvents:', eventId);
-      // Terms of Service SMS (non-blocking)
-try {
-  const sendTerms = httpsCallable(functions, 'sendTermsSMS');
-  await sendTerms({ phoneNumber: userPhone || authUser?.phoneNumber || '' });
-  console.log(' Terms SMS sent successfully');
-} catch (termsError) {
-  console.error('Terms SMS failed (non-blocking):', termsError);
-}
-      // Send SMS confirmation (non-blocking)
+      // Non-blocking SMS/Email triggers
+      try {
+        const sendTerms = httpsCallable(functions, 'sendTermsSMS');
+        await sendTerms({ phoneNumber: userPhone || authUser?.phoneNumber || '' });
+      } catch (termsError) {
+        console.error('Terms SMS failed:', termsError);
+      }
+      
       try {
         const sendConfirmation = httpsCallable(functions, 'sendPurchaseConfirmation');
         await sendConfirmation({
@@ -363,12 +328,10 @@ try {
           discountAmount: discountAmount,
           email: email || authUser?.email || '', 
         });
-        console.log(' Purchase SMS sent successfully');
       } catch (smsError) {
-        console.error('Purchase SMS failed (non-blocking):', smsError);
+        console.error('Purchase SMS failed:', smsError);
       }
 
-      setSavedUserId(userId);
       setSuccess(true);
     } catch (err) {
       console.error('Error processing payment:', err);
@@ -383,16 +346,12 @@ try {
     setError('Payment failed. Please try again.');
   };
 
-  // =============================================================
-  // Success screen
-  // =============================================================
   if (success) {
     return (
       <div className={styles.container}>
         <div className={styles.card}>
           <h2 className={styles.successTitle}>🎉 Purchase Confirmed!</h2>
           <p className={styles.successText}>You are now registered for <strong>{eventTitle}</strong>.</p>
-          {/*  queer-aware ticket label */}
           <p className={styles.successText}><strong>Ticket Type:</strong> {getTicketLabel(selectedGender)} Ticket</p>
           {discountApplied && (
             <p className={styles.successText}><strong>Discount Applied:</strong> ${discountAmount} off</p>
@@ -401,21 +360,15 @@ try {
           {isClaim && <p className={styles.successText}><strong>🎫 You claimed your waitlist spot!</strong></p>}
           <p className={styles.successText}><strong>Venue:</strong> {venue || 'TBD'}</p>
           <p className={styles.successText}><strong>Date:</strong> {formatEventDate()}</p>
-          <p className={styles.successText}>A confirmation SMS has been sent to your phone.</p>
-          <button
-            onClick={() => navigate(`/dashboard/${encodeURIComponent(savedUserId)}`)}
-            className={styles.primaryBtn}
-          >
-            Go to Dashboard
-          </button>
+          {/* 🔥 REMOVED: Go to Dashboard button */}
+          <p className={styles.successText} style={{ marginTop: '20px' }}>
+            A confirmation text has been sent to your phone with your dashboard link.
+          </p>
         </div>
       </div>
     );
   }
 
-  ///=============================================================
-  // Main render
-  // =============================================================
   return (
     <div className={styles.container}>
       <div className={styles.card}>
@@ -427,7 +380,6 @@ try {
             <span>Event:</span>
             <span>{eventTitle}</span>
           </div>
-          {/* UPDATED: queer-aware ticket label */}
           <div className={styles.summaryRow}>
             <span>Ticket Type:</span>
             <span>{getTicketLabel(selectedGender)} Ticket</span>
@@ -446,7 +398,7 @@ try {
           </div>
           <div className={styles.summaryRow}>
             <span>Price:</span>
-            <span>${price || 28}</span>
+            <span>${basePrice}</span>
           </div>
           <div className={styles.summaryRow}>
             <span>Phone:</span>
@@ -459,7 +411,6 @@ try {
             </div>
           )}
 
-          {/* Discount section */}
           <div className={styles.discountSection}>
             <div className={styles.discountInputGroup}>
               <input
@@ -500,7 +451,6 @@ try {
 
         {error && <div className={styles.error}>{error}</div>}
 
-        {/* Payment section */}
         {isFree ? (
           <div className={styles.freeTicketSection}>
             <p className={styles.freeTicketText}>

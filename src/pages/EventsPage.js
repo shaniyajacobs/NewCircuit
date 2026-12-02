@@ -7,6 +7,7 @@ import { IoChevronBack, IoLocationSharp } from 'react-icons/io5';
 import styles from './EventsPage.module.css';
 import { buildEventSlug } from '../utils/slugUtils';
 import { DateTime } from 'luxon'; 
+import circuitLogo from '../images/Cir_Primary_RGB_Mixed Black.png';
 
 const EventsPage = () => {
   const navigate = useNavigate();
@@ -163,7 +164,7 @@ const EventsPage = () => {
       eventId: event.id,
       eventTitle: event.title || 'Event',
       selectedGender,
-      price: event.price || 28,
+      price: event.price !== undefined ? Number(event.price) : 0, 
       city: event.location || 'Unknown',
       venue: event.venue || 'TBD',
       date: event.date || event.startTime || null,
@@ -273,26 +274,40 @@ const EventsPage = () => {
   }
 
   if (events.length === 0) {
-    return (
-      <div className={styles.container}>
-        <button onClick={() => navigate('/')} className={styles.backBtn}>
-          <IoChevronBack size={24} />
-          <span>Back to Home</span>
-        </button>
-        <h1 className={styles.title}>Upcoming Events</h1>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '256px' }}>
-          <div style={{ fontSize: '18px', color: '#52525b' }}>No upcoming events available at the moment. Check back later!</div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={styles.container}>
       <button onClick={() => navigate('/')} className={styles.backBtn}>
         <IoChevronBack size={24} />
         <span>Back to Home</span>
       </button>
+
+      {/* 🔥 NEW: Add the Logo here */}
+      <img 
+        src={circuitLogo} 
+        alt="Circuit" 
+        style={{ height: '60px', objectFit: 'contain', marginBottom: '20px', display: 'block' }} 
+      />
+
+      <h1 className={styles.title}>Upcoming Events</h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '256px' }}>
+          <div style={{ fontSize: '18px', color: '#52525b' }}>No upcoming events available at the moment. Check back later!</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.container}>
+      <button onClick={() => navigate('/')} className={styles.backBtn}>
+        <IoChevronBack size={24} />
+        <span>Back to Home</span>
+      </button>
+
+      {/* 🔥 NEW: Add the Logo here */}
+      <img 
+        src={circuitLogo} 
+        alt="Circuit" 
+        style={{ height: '60px', objectFit: 'contain', marginBottom: '20px', display: 'block' }} 
+      />
 
       <h1 className={styles.title}>Upcoming Events</h1>
 

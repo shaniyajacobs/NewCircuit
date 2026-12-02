@@ -1331,7 +1331,7 @@ exports.sendPurchaseConfirmation = onCall(
       token = userSnap.data().dashboardToken;
     }
     const dashboardUrl = `https://circuit.dating/dashboard/${token}`;    
-    const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. View your dashboard: ${dashboardUrl}`;
+    const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. 
       try {
       await client.messages.create({
         body: message,
@@ -3874,7 +3874,7 @@ exports.claimWaitlistSpot = onCall(
     }
     const dashboardUrl = `https://circuit.dating/dashboard/${token}`;
 
-         const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. View your dashboard: ${dashboardUrl}`;
+         const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. 
 
           await client.messages.create({
             body: confirmMessage,
@@ -4680,7 +4680,7 @@ exports.sendDayOfSMS = onSchedule(
     schedule: "*/5 * * * *",
     region: "us-central1",
     runtime: "nodejs24",
-    secrets: [twilioAccountSid, twilioAuthToken, twilioPhoneNumber, twilioMessagingServiceSid],
+    secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
   },
   async () => {
     const db = admin.firestore();
@@ -4706,16 +4706,17 @@ exports.sendDayOfSMS = onSchedule(
           const a = attendeeDoc.data();
           const phone = a.phoneNumber || a.userId;
           
-          if (!phone || a.smsSent?.dayOfPromptSent) continue; 
+          // Corrected the flag check AND added attendingConfirmed check
+          if (!phone || a.smsSent?.dayOfPromptSent || a.attendingConfirmed) continue; 
 
           // Set flag first to prevent spam
           await attendeeDoc.ref.update({ 
-            'smsSent.dayOfPrompt': true,
+            'smsSent.dayOfPromptSent': true, // Changed key to match the check
             'smsSent.dayOfPromptSentAt': now 
           });
 
-          // ONE COMBINED MESSAGE
-          const msg = `Hi ${a.firstName || 'there'}! This is Mpho from Circuit Dating 😊\n\nTonight is the night! Here is what to expect: You'll go on multiple 6-minute dates. We will text you when rounds start. At the end, you'll pick your top 3 matches!\n\n📍 Venue: ${venueString}\nPlease arrive AT LEAST 15 MINUTES EARLY to park, grab a drink, and check-in.\n\nDates start at ${timeString} sharp 🕖\n\nPLEASE REPLY "yes" to confirm you received this and will arrive early!`;
+          //  Shortened message to prevent carrier fragmentation
+          const msg = `Hi ${a.firstName || 'there'}! This is Mpho from Circuit Dating 😊\n\nTonight is the night! Expect multiple 6-min dates. We'll text you when rounds start, and you'll pick your top 3 matches at the end.\n\n📍 ${venueString}\nPlease arrive 15 MINS EARLY to park, grab a drink, and check-in.\n\nDates start at ${timeString} sharp 🕖\n\nPLEASE REPLY "yes" to confirm you received this!`;
 
           try {
             await client.messages.create({
@@ -4806,40 +4807,58 @@ exports.twilioSmsWebhook = onRequest(
     region: "us-central1",
     runtime: "nodejs24",
     secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
+    //  Explicitly tell Firebase to parse the body as form-urlencoded
+    useBodyParser: ['urlencoded'],
   },
   async (req, res) => {
+    // Twilio sends data as application/x-www-form-urlencoded
     const fromPhone = req.body.From;
     const messageBody = (req.body.Body || "").trim().toUpperCase();
 
     console.log(`Inbound SMS from ${fromPhone}: ${messageBody}`);
 
+    // Twilio expects a 200 OK with TwiML to avoid errors
     res.set('Content-Type', 'text/xml');
     res.status(200).send('<Response></Response>');
 
-    if (!fromPhone) return;
+    if (!fromPhone) {
+      return;
+    }
 
     try {
       const db = admin.firestore();
+      
+      // Find the user by phone number
       const userSnap = await db.collection('users').doc(fromPhone).get();
-      if (!userSnap.exists) return;
+      if (!userSnap.exists) {
+        console.log(`User not found for ${fromPhone}`);
+        return;
+      }
 
+      // Only process if they replied YES
       if (messageBody === 'YES') {
+        // Check if they already confirmed to prevent double-texting
         if (userSnap.data().attendingConfirmed === true) return;
 
+        // 1. Mark as confirmed in Firestore
         await userSnap.ref.update({ attendingConfirmed: true });
 
+        // 2. Find their upcoming event to get the outfit link
         const latestEventId = userSnap.data().latestEventId;
         if (!latestEventId) return;
 
         const eventDoc = await db.collection('events').doc(latestEventId).get();
         const eventData = eventDoc.data() || {};
         
+        // Find their attendee doc to get the exact doc ID for the outfit link
         const attendeesSnap = await db.collection('events').doc(latestEventId).collection('signedUpUsers')
           .where('phoneNumber', '==', fromPhone).get();
           
         if (!attendeesSnap.empty) {
           const attendeeId = attendeesSnap.docs[0].id;
           const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
+          
+          //  THE ONE AND ONLY SMART LINK
           const singleLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
           
           // --- TEXT 1: The Link ---
@@ -4849,6 +4868,7 @@ exports.twilioSmsWebhook = onRequest(
             messagingServiceSid: twilioMessagingServiceSid.value(),
           });
 
+          // Small delay to ensure they receive them in order
           await new Promise(r => setTimeout(r, 2000)); 
 
           // --- TEXT 2: The Arrival Instructions ---
@@ -4857,7 +4877,7 @@ exports.twilioSmsWebhook = onRequest(
           const lateTime = new Date(startTime - 15 * 60 * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
 
           await client.messages.create({
-            body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link. If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.\n\nAlso, if your nickname doesn't display correctly, reply here.`,
+            body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link. If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.`,
             to: fromPhone,
             messagingServiceSid: twilioMessagingServiceSid.value(),
           });

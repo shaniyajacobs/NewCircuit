@@ -166,24 +166,7 @@ body {
     0 2px 16px rgba(168, 94, 2, 0.06);
 }
 
-.title::before {
-  content: 'Circuit Speed Dating · Live Events';
-  display: block;
-  width: fit-content;
-  margin-bottom: 18px;
-  padding: 6px 14px;
-  background: linear-gradient(180deg, var(--circuit-amber-bright) 0%, var(--circuit-amber) 100%);
-  color: #2A3606;
-  border-radius: 999px;
-  font-family: 'Poppins', sans-serif;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 6px 16px -6px rgba(255, 193, 7, 0.6);
-}
+
 
 .title::after {
   content: '';
