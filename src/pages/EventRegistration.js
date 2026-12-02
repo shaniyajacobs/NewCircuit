@@ -244,7 +244,7 @@ const EventRegistration = () => {
                   }}
                 />
                 <span>
-                  I agree to receive SMS messages from Circuit and have read the{' '}
+                  I agree to receive SMS messages from Circuit, have read the{' '}
                   <button
                     type="button"
                     className={styles.linkButton}
@@ -253,9 +253,9 @@ const EventRegistration = () => {
                       setShowConsentModal(true);
                     }}
                   >
-                    SMS Terms &amp; Privacy Policy
+                    SMS Terms & Privacy Policy
                   </button>
-                  .
+                  , and consent to the Notice of Photographic and Media Recording.
                 </span>
               </label>
             </div>
@@ -291,7 +291,11 @@ const EventRegistration = () => {
               verification codes, event confirmations, real-time round updates, waitlist alerts,
               booking confirmations, event reminders, account notifications, and customer care.
               Message frequency varies. Message &amp; data rates may apply. Reply STOP to any
-              message to opt out. Message HELP for help. View our{' '}
+              message to opt out. Message HELP for help.
+              <br /><br />
+              <strong>Notice of Photographic and Media Recording:</strong> Circuit events may be photographed or filmed for marketing and promotional purposes, including social media, digital advertising, and website content. By registering for an event, you acknowledge and consent to being photographed or recorded. Our venue partners may also independently photograph or film their spaces during events for their own promotional purposes. This activity is managed by the venue and is outside Circuit's control. Circuit will not identify attendees by personal information when sharing event photos or videos.
+              <br /><br />
+              View our{' '}
               <a
                 href="https://circuit.dating/terms-of-service#privacy"
                 target="_blank"

@@ -21,9 +21,7 @@ const Current = () => {
                         <div className="relative w-[303px] sm:w-[622px] md:w-[501px] lg:w-[520px]">
                             {/* Header */}
                             <h2 className="font-bricolage text-[32px] md:text-[48px] lg:text-[64px] font-semibold text-black leading-[130%]">
-                                {/* "We'll" */}
                                 <span> Our app will make you feel the </span>
-                                {/* "plug" with scribble */}
                                 <span className="relative inline-block ml-[12px] mr-[12px]">
                                     current
                                     <img 
@@ -38,7 +36,7 @@ const Current = () => {
                             </h2>
                         </div>
                         <p className="text-[16px] md:text-[20px] lg:text-[24px] text-black font-poppins font-light leading-normal pb-[2px] sm:pb-[4px] md:pb-[8px] lg:pb-[18px]">
-                        From the instant you connect to the moment you meet in person, Circuit keeps the energy alive and turns first impressions into unforgettable experiences.
+                            From discovering your next event to choosing who you'd like to see again, Circuit keeps every step connected. We're making it easier to turn first impressions into meaningful connections.
                         </p>
                         <Link to="/events">
                             <button className="w-[114px] h-[34px] sm:w-[114px] sm:h-[34px] md:w-[127px] md:h-[41px] lg:w-[147px] lg:h-[48px] flex items-center justify-center rounded-[4px] sm:rounded-[6px] md:rounded-[6px] lg:rounded-[8px] bg-black text-mindaro-light font-poppins text-[12px] sm:text-[12px] md:text-[14px] lg:text-[16px] leading-normal transition-transform hover:scale-105 hover:opacity-60">

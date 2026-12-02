@@ -339,6 +339,26 @@ const sections = [
       </div>
     ),
   },
+  {
+    id: "media-recording",
+    title: "17. Notice of Photographic and Media Recording",
+    content: (
+      <div className="space-y-4">
+        <p>
+          Circuit events may be photographed or filmed for marketing and promotional purposes, including social media, digital advertising, and website content. By registering for an event, you acknowledge and consent to being photographed or recorded.
+        </p>
+        <p>
+          Our venue partners may also independently photograph or film their spaces during events for their own promotional purposes. This activity is managed by the venue and is outside Circuit's control.
+        </p>
+        <p>
+          Circuit will not identify attendees by personal information when sharing event photos or videos. If you have questions about media recording, please contact us at{" "}
+          <a href="mailto:contact@circuit.dating" className="underline">
+            contact@circuit.dating
+          </a>.
+        </p>
+      </div>
+    ),
+  },
 
   // ————— PRIVACY POLICY —————
   {

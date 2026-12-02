@@ -34,7 +34,6 @@ const Footer = () => {
           <p className="text-2xl mb-1 underline">
             <a href="mailto:hello@circuit.com">contact@circuit.dating</a>
           </p>
-          <p className="text-2xl underline">+510.903.7210</p>
         </div>
       </div>
 

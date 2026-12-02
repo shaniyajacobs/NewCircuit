@@ -9,7 +9,6 @@ const Info = () => {
                 <div className="text-center pt-[100px] pb-[100px] pl-xs pr-xs md:pl-m md:pr-m md:pt-[150px] md:pb-[150px] lg:pl-l lg:pr-l lg:pt-[200px] lg:pb-[200px]">
                     <h2 className="font-bricolage text-[22px] lg:text-[36px] md:text-[30px] text-black font-light font-weight-[400] mb-16 max-w-[800px] mx-auto leading-[130%]">
                     Real chemistry starts with a conversation. Circuit brings singles together in a way that feels effortless and just a little electric.
- 
                     </h2>
                 </div>
                 
@@ -29,9 +28,7 @@ const Info = () => {
                         <div className="relative w-[303px] sm:w-[622px] md:w-[501px] lg:w-[520px]">
                             {/* Header */}
                             <h2 className="font-bricolage text-[32px] md:text-[48px] lg:text-[64px] font-semibold text-black leading-[130%]">
-                                {/* "We'll" */}
                                 <span>We'll </span>
-                                {/* "plug" with scribble */}
                                 <span className="relative inline-block ml-[12px] mr-[12px]">
                                     {'plug'}
                                     <img 
@@ -43,12 +40,11 @@ const Info = () => {
                                         }}
                                     />
                                 </span>
-                                {/* Rest of the text */}
                                 <span> you with local singles</span>
                             </h2>
                         </div>
                         <p className="text-[16px] md:text-[20px] lg:text-[24px] text-black font-poppins font-light leading-normal pb-[2px] sm:pb-[4px] md:pb-[8px] lg:pb-[18px]">
-                        Sign up, choose your age group, and we’ll guide you into real-time video dates with compatible singles in your area. 
+                            Sign up, choose your age group, and join a Circuit event in your area. We'll bring the singles together. You bring the conversation.
                         </p>
                         <Link to="/events">
                             <button className="w-[148px] h-[34px] sm:w-[148px] sm:h-[34px] md:w-[166px] md:h-[41px] lg:w-[192px] lg:h-[48px] flex items-center justify-center rounded-[4px] sm:rounded-[6px] md:rounded-[6px] lg:rounded-[8px] bg-black text-mindaro-light font-poppins text-[12px] sm:text-[12px] md:text-[14px] lg:text-[16px] leading-normal transition-transform hover:scale-105 hover:opacity-60">

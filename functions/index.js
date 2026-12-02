@@ -1293,7 +1293,6 @@ exports.sendTermsSMS = onCall(
     }
   }
 );
-
 // ========================================================
 // PURCHASE CONFIRMATION SMS
 // ========================================================
@@ -1304,13 +1303,12 @@ exports.sendPurchaseConfirmation = onCall(
     secrets: [
       twilioAccountSid,
       twilioAuthToken,
-      twilioPhoneNumber,
       twilioMessagingServiceSid,
       klaviyoApiKey,
     ],
   },
   async (request) => {
-        const { phoneNumber, eventTitle, eventDate, venue, city, ticketType, email } = request.data;
+    const { phoneNumber, eventTitle, eventDate, venue, city, ticketType, email } = request.data;
 
     if (!phoneNumber || !eventTitle) {
       throw new functions.https.HttpsError(
@@ -1323,36 +1321,37 @@ exports.sendPurchaseConfirmation = onCall(
       twilioAccountSid.value(),
       twilioAuthToken.value()
     );
-    // Fetch the user to get their dashboard token
-    const db = admin.firestore();
-    const userSnap = await db.collection("users").doc(phoneNumber).get();
-    let token = phoneNumber; // Fallback to phone if no token exists
-    if (userSnap.exists && userSnap.data().dashboardToken) {
-      token = userSnap.data().dashboardToken;
-    }
-    const dashboardUrl = `https://circuit.dating/dashboard/${token}`;    
-    const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. 
-      try {
-      await client.messages.create({
-        body: message,
-        to: phoneNumber,
-        messagingServiceSid: twilioMessagingServiceSid.value(),
-      });
-      // 1. Try to use the email passed from the frontend
+
+    try {
+      // 1. Fetch user data for the email and name fallback
+      const db = admin.firestore();
+      const userSnap = await db.collection("users").doc(phoneNumber).get();
+      
       let targetEmail = email;
       let targetName = "there";
 
-      // 2. If no email passed, look it up in Firestore
-      if (!targetEmail) {
-        const db = admin.firestore();
-        const userSnap = await db.collection("users").doc(phoneNumber).get();
-        if (userSnap.exists) {
-          targetEmail = userSnap.data().email;
-          targetName = userSnap.data().firstName || "there";
-        }
+      if (userSnap.exists) {
+        const userData = userSnap.data();
+        if (!targetEmail) targetEmail = userData.email;
+        targetName = userData.firstName || "there";
       }
 
-      // 3. Send to Klaviyo if we have an email
+      // 2. Send SMS (Isolated so if Twilio fails, Klaviyo still runs)
+      
+      const message = `You are registered for ${eventTitle}! ${eventDate} at ${venue}. We can't wait to see you there!`;
+
+      try {
+        await client.messages.create({
+          body: message,
+          to: phoneNumber,
+          messagingServiceSid: twilioMessagingServiceSid.value(),
+        });
+        console.log(`Purchase SMS sent to ${phoneNumber}`);
+      } catch (smsError) {
+        console.error('Twilio SMS failed, but continuing to Klaviyo:', smsError);
+      }
+
+      // 3. Send to Klaviyo (Isolated so if this fails, the function doesn't crash entirely)
       if (targetEmail) {
         console.log(`Sending Purchase Confirmation Klaviyo event to ${targetEmail}`);
         await sendKlaviyoEventForSMS({
@@ -1364,8 +1363,8 @@ exports.sendPurchaseConfirmation = onCall(
             venue, 
             city, 
             ticketType, 
-            dashboardUrl,
             first_name: targetName 
+            
           },
           apiKey: klaviyoApiKey.value().trim()
         });
@@ -1375,15 +1374,14 @@ exports.sendPurchaseConfirmation = onCall(
 
       return { success: true };
     } catch (error) {
-      console.error('Purchase SMS error:', error);
+      console.error('Purchase Confirmation error:', error);
       throw new functions.https.HttpsError(
         "internal",
-        "Failed to send purchase confirmation SMS"
+        "Failed to send purchase confirmation"
       );
     }
   }
 );
- 
 // ========================================================
 // PAYPAL WEBHOOK
 // ========================================================
@@ -3733,10 +3731,9 @@ phoneCandidates.forEach(p => {
     }
   }
 );
-
-//======================================================
-//   claimWaitlistSpot     
-//======================================================
+// ========================================================
+// CLAIM WAITLIST SPOT
+// ========================================================
 exports.claimWaitlistSpot = onCall(
   {
     region: "us-central1",
@@ -3744,9 +3741,7 @@ exports.claimWaitlistSpot = onCall(
     secrets: [
       twilioAccountSid,
       twilioAuthToken,
-      twilioPhoneNumber,
       twilioMessagingServiceSid,
-      klaviyoApiKey,
     ],
   },
   async (request) => {
@@ -3763,52 +3758,30 @@ exports.claimWaitlistSpot = onCall(
     const waitlistRef = eventRef.collection('waitlist').doc(emailKey);
 
     try {
-      // ==================================================
-      // 1. Load and validate waitlist entry + event
-      // ==================================================
       const [waitlistSnap, eventSnap] = await Promise.all([
         waitlistRef.get(),
         eventRef.get(),
       ]);
 
-      if (!waitlistSnap.exists) {
-        throw new HttpsError('not-found', 'Waitlist entry not found');
-      }
-      if (!eventSnap.exists) {
-        throw new HttpsError('not-found', 'Event not found');
-      }
+      if (!waitlistSnap.exists) throw new HttpsError('not-found', 'Waitlist entry not found');
+      if (!eventSnap.exists) throw new HttpsError('not-found', 'Event not found');
 
       const data = waitlistSnap.data();
       const eventData = eventSnap.data();
 
-      // Verify token
-      if (data.claimToken !== token) {
-        throw new HttpsError('permission-denied', 'Invalid token');
-      }
+      if (data.claimToken !== token) throw new HttpsError('permission-denied', 'Invalid token');
+      if (data.status === 'claimed') throw new HttpsError('already-exists', 'This spot has already been claimed');
 
-      // Already claimed?
-      if (data.status === 'claimed') {
-        throw new HttpsError('already-exists', 'This spot has already been claimed');
-      }
-
-      // Deadline check
       const deadline = data.claimDeadline?.toDate?.() || data.claimDeadline;
       if (deadline && new Date() > new Date(deadline)) {
         throw new HttpsError('deadline-exceeded', 'Claim window has expired');
       }
 
-      // ==================================================
-      // 2. Mark waitlist entry as claimed
-      // ==================================================
       await waitlistRef.update({
         status: 'claimed',
         claimedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      // ==================================================
-      // 3. Decrement spots + increment signup count on event
-      //    (this makes the spot disappear from the events page)
-      // ==================================================
       const gender = (data.gender || '').toLowerCase();
       const updateData = {};
 
@@ -3818,28 +3791,17 @@ exports.claimWaitlistSpot = onCall(
       } else if (gender === 'male' || gender === 'men') {
         updateData.menSpots = admin.firestore.FieldValue.increment(-1);
         updateData.menSignupCount = admin.firestore.FieldValue.increment(1);
-      } else if (
-        gender === 'queer men' ||
-        gender === 'queer women' ||
-        gender === 'queer'
-      ) {
-        // Queer event – both sides are stored as the same total
+      } else if (gender === 'queer men' || gender === 'queer women' || gender === 'queer') {
         updateData.menSpots = admin.firestore.FieldValue.increment(-1);
         updateData.womenSpots = admin.firestore.FieldValue.increment(-1);
         updateData.menSignupCount = admin.firestore.FieldValue.increment(1);
         updateData.womenSignupCount = admin.firestore.FieldValue.increment(1);
       } else {
-        // Fallback
         updateData.spotsRemaining = admin.firestore.FieldValue.increment(-1);
       }
 
       await eventRef.update(updateData);
 
-      // ==================================================
-      // 4. Send SMS notifications
-      //    - Welcome / Terms
-      //    - Purchase confirmation
-      // ==================================================
       const phoneNumber = data.phoneNumber;
       if (phoneNumber) {
         const client = twilio(
@@ -3855,7 +3817,7 @@ exports.claimWaitlistSpot = onCall(
             to: phoneNumber,
             messagingServiceSid: twilioMessagingServiceSid.value(),
           });
-          console.log(` Welcome/Terms SMS sent to ${phoneNumber}`);
+          console.log(`✅ Welcome/Terms SMS sent to ${phoneNumber}`);
         } catch (smsErr) {
           console.error('Welcome SMS failed (non-blocking):', smsErr);
         }
@@ -3863,25 +3825,19 @@ exports.claimWaitlistSpot = onCall(
         // 4b. Purchase confirmation SMS
         try {
           const eventTitle = eventData.title || eventData.eventName || 'your event';
-          const eventDateStr = eventData.date || '';
+          const eventDate = eventData.date || 'TBD';
           const venue = eventData.venue || 'TBD';
-          const city = eventData.location || '';
-    // Fetch the user to get their dashboard token
-    const userSnap = await db.collection("users").doc(phoneNumber).get();
-    let token = phoneNumber; 
-    if (userSnap.exists && userSnap.data().dashboardToken) {
-      token = userSnap.data().dashboardToken;
-    }
-    const dashboardUrl = `https://circuit.dating/dashboard/${token}`;
+          const ticketType = gender === 'female' ? "Women's" : gender === 'male' ? "Men's" : 'General';
 
-         const message = `⚡You're registered for ${eventTitle}! 📅 ${eventDate || 'TBD'} at ${venue || 'TBD'}, ${city || ''}. Ticket: ${ticketType || 'General'}'s Ticket. 
+          // 🔥 FIX: Corrected the broken template literal and removed dashboard URL
+          const message = `You are registered for ${eventTitle}! ${eventDate} at ${venue}. We can't wait to see you there!`;
 
           await client.messages.create({
-            body: confirmMessage,
+            body: message, 
             to: phoneNumber,
-            from: twilioPhoneNumber.value(),
+            messagingServiceSid: twilioMessagingServiceSid.value(),
           });
-          console.log(` Purchase confirmation SMS sent to ${phoneNumber}`);
+          console.log(`Purchase confirmation SMS sent to ${phoneNumber}`);
         } catch (smsErr) {
           console.error('Purchase confirmation SMS failed (non-blocking):', smsErr);
         }
@@ -3891,12 +3847,13 @@ exports.claimWaitlistSpot = onCall(
 
       return { success: true };
     } catch (error) {
-      console.error(' claimWaitlistSpot error:', error);
+      console.error('❌ claimWaitlistSpot error:', error);
       if (error instanceof HttpsError) throw error;
       throw new HttpsError('internal', error.message);
     }
   }
 );
+
 // ========================================================
 // GENERATE ROUNDS 
 // ========================================================

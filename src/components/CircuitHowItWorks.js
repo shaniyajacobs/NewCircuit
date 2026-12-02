@@ -11,19 +11,19 @@ export const stepsData = [
   {
     stepNum: "STEP 01",
     title: "Sign Up to Circuit",
-    description: "Create a profile & take the personality indicator. We'll use your results to guide you toward meaningful connections.",
+    description: "Sign up, choose your age group, and join a Circuit event in your area. We'll bring the singles together. You bring the conversation.",
     image: Howitworks1
   },
   {
     stepNum: "STEP 02",
     title: "Join a Date in Your City",
-    description: "Sign up for a virtual speed date and meet singles in your area. After the speed date, select up to 3 connections you'd like to keep getting to know.",
+    description: "Join us for an in-person speed dating event and enjoy a series of face-to-face conversations. After the event, select up to 3 people you'd like to stay connected with.",
     image: Howitworks2
   },
   {
     stepNum: "STEP 03",
     title: "Spark Your Connection",
-    description: "Message your sparks and keep the conversation going. When things move offline, your third date includes a free drink on us!",
+    description: "If someone you select chooses you too, it's a spark! You'll unlock messaging through Circuit so you can keep the conversation going and see where it leads.",
     image: Howitworks3
   }
 ];
@@ -151,11 +151,8 @@ export function HowItWorks() {
       <div
         className="relative flex flex-col md:flex-row items-center howitworks-cards-container"
         style={{
-          //width: '100%',
           display: 'flex',
-          //gap: 'var(--gap-m)',
           justifyContent: 'center',
-          //marginBottom: 'var(--gap-xxs)',
           gap: 'var(--gap-m)',
           alignSelf: 'stretch',
         }}
@@ -199,5 +196,3 @@ export function HowItWorks() {
     </section>
   );
 }
-
-
