@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
-import { auth, functions } from '../firebaseConfig';
+import { auth, functions, db } from '../firebaseConfig';
 import { httpsCallable } from 'firebase/functions';
 import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import styles from './EventRegistration.module.css';
 import circuitLogo from '../images/Cir_Primary_RGB_Mixed Black.png';
 
@@ -10,18 +11,28 @@ const EventRegistration = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { slug } = useParams();
-  const {
-    eventId,
-    eventTitle,
-    selectedGender,
-    price,
-    city,
-    venue,
-    date,
-    time,
-    ageRange,
-  } = location.state || {};
+  
+  // 1. Try to get data from location.state (if they clicked the button normally)
+  const state = location.state || {};
+  
+  // 2. If state is missing (copy-paste scenario), read from URL query params
+  const queryParams = new URLSearchParams(location.search);
+  const urlEventId = queryParams.get('eventId');
+  const urlGender = queryParams.get('gender');
 
+  const [eventData, setEventData] = useState({
+    eventId: state.eventId || urlEventId || '',
+    eventTitle: state.eventTitle || '',
+    selectedGender: state.selectedGender || urlGender || '',
+    price: state.price || 0,
+    city: state.city || '',
+    venue: state.venue || 'TBD',
+    date: state.date || null,
+    time: state.time || null,
+    ageRange: state.ageRange || 'All',
+  });
+
+  const [loadingEvent, setLoadingEvent] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [countryCode, setCountryCode] = useState('+1');
   const [loading, setLoading] = useState(false);
@@ -29,11 +40,64 @@ const EventRegistration = () => {
   const [user, setUser] = useState(null);
   const [step] = useState('phone');
 
-  // ✅ SMS consent state
+  // SMS consent state
   const [smsConsent, setSmsConsent] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
 
+  //  Fetch event data if copied and pasted
+  useEffect(() => {
+    if (!eventData.eventTitle && eventData.eventId) {
+      const fetchEventDetails = async () => {
+        setLoadingEvent(true);
+        try {
+          const docRef = doc(db, 'events', eventData.eventId);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            
+            //  Format the time from startTime if data.time is missing
+            let formattedTime = data.time || null;
+            let dateVal = data.date || null;
+
+            if (data.startTime) {
+              const ts = data.startTime.toMillis ? data.startTime.toMillis() : data.startTime;
+              const d = new Date(ts);
+              if (!isNaN(d.getTime())) {
+                if (!dateVal) dateVal = ts; 
+                if (!formattedTime) {
+                  const hours = d.getHours();
+                  const minutes = d.getMinutes();
+                  const ampm = hours >= 12 ? 'p' : 'a';
+                  const hour12 = hours % 12 || 12;
+                  formattedTime = `${hour12}:${minutes.toString().padStart(2, '0')}${ampm}`;
+                }
+              }
+            }
+
+            setEventData(prev => ({
+              ...prev,
+              eventTitle: data.title || data.eventName || 'Circuit Event',
+              price: data.price !== undefined ? data.price : 0,
+              city: data.location || 'Unknown',
+              venue: data.venue || 'TBD',
+              date: dateVal,
+              time: formattedTime,
+              ageRange: data.ageRange || 'All',
+            }));
+          } else {
+            setError('Event not found. It may have been deleted.');
+          }
+        } catch (err) {
+          console.error('Error fetching event:', err);
+          setError('Failed to load event details.');
+        } finally {
+          setLoadingEvent(false);
+        }
+      };
+      fetchEventDetails();
+    }
+  }, [eventData.eventId, eventData.eventTitle]);
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -53,7 +117,6 @@ const EventRegistration = () => {
       return;
     }
 
-    // ✅ Guard: require consent
     if (!smsConsent || !consentAccepted) {
       setError('Please accept the SMS consent to continue.');
       return;
@@ -69,15 +132,7 @@ const EventRegistration = () => {
       navigate('/verify-event-otp', {
         state: {
           phoneNumber: fullNumber,
-          eventId,
-          eventTitle,
-          selectedGender,
-          price,
-          city,
-          venue,
-          date,
-          time,
-          ageRange,
+          ...eventData, // Pass the loaded event data forward
           slug,
         },
       });
@@ -90,8 +145,8 @@ const EventRegistration = () => {
   };
 
   const formatEventDate = () => {
-    if (!date) return 'Date TBD';
-    const d = new Date(date);
+    if (!eventData.date) return 'Date TBD';
+    const d = new Date(eventData.date);
     const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
     const month = d.getMonth() + 1;
     const day = d.getDate();
@@ -100,12 +155,12 @@ const EventRegistration = () => {
   };
 
   const formatEventTime = () => {
-    if (!time) return 'Time TBD';
-    if (typeof time === 'string' && (time.includes('p') || time.includes('P') || time.includes('a') || time.includes('A'))) {
-      return time;
+    if (!eventData.time) return 'Time TBD';
+    if (typeof eventData.time === 'string' && (eventData.time.includes('p') || eventData.time.includes('P') || eventData.time.includes('a') || eventData.time.includes('A'))) {
+      return eventData.time;
     }
     try {
-      const t = new Date(`2000-01-01T${time}`);
+      const t = new Date(`2000-01-01T${eventData.time}`);
       if (!isNaN(t.getTime())) {
         const formatted = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
         return formatted.replace(' AM', 'a').replace(' PM', 'p');
@@ -113,12 +168,12 @@ const EventRegistration = () => {
     } catch (e) {
       console.log('Time parsing error:', e);
     }
-    return time;
+    return eventData.time;
   };
 
   const getTicketLabel = () => {
-    if (!selectedGender) return 'event';
-    const gender = selectedGender.toLowerCase();
+    if (!eventData.selectedGender) return 'event';
+    const gender = eventData.selectedGender.toLowerCase();
 
     if (gender === 'men' || gender === 'male') return "men's";
     if (gender === 'women' || gender === 'female') return "women's";
@@ -129,6 +184,10 @@ const EventRegistration = () => {
 
     return gender;
   };
+
+  if (loadingEvent) {
+    return <div className="min-h-screen flex items-center justify-center text-xl">Loading event details...</div>;
+  }
 
   return (
     <div className={styles.pageWrapper}>
@@ -166,11 +225,11 @@ const EventRegistration = () => {
 
           <div className={styles.infoBadge}>
             <div className={styles.badgeIcon}>🚻</div>
-            <span className={styles.badgeText}>{selectedGender || 'Queer Women'}</span>
+            <span className={styles.badgeText}>{eventData.selectedGender || 'Event'}</span>
           </div>
           <div className={styles.infoBadge}>
             <div className={styles.badgeIcon}>✓</div>
-            <span className={styles.badgeText}>Ages {ageRange || '25-40'}</span>
+            <span className={styles.badgeText}>Ages {eventData.ageRange}</span>
           </div>
           <div className={styles.infoBadge}>
             <div className={styles.badgeIcon}>📅</div>
@@ -181,7 +240,7 @@ const EventRegistration = () => {
           <div className={styles.infoBadge}>
             <div className={styles.badgeIcon}>📍</div>
             <span className={styles.badgeText}>
-              {venue || 'Table Public House (2190 S Platte River Dr, Denver, CO 80223)'}
+              {eventData.venue}
             </span>
           </div>
 
@@ -200,7 +259,7 @@ const EventRegistration = () => {
         <div className={styles.rightColumn}>
           <div className={styles.phoneSection}>
             <h2 className={styles.phoneTitle}>
-              1 {getTicketLabel()} ticket - ${price || '27.99'}
+              1 {getTicketLabel()} ticket - ${eventData.price}
             </h2>
 
             <label className={styles.inputPrompt}>PLEASE SUBMIT YOUR PHONE NUMBER</label>
@@ -227,7 +286,6 @@ const EventRegistration = () => {
               />
             </div>
 
-            {/* ✅ SMS consent checkbox */}
             <div className={styles.consentSection}>
               <label className={styles.consentLabel}>
                 <input
@@ -281,7 +339,6 @@ const EventRegistration = () => {
         </div>
       </div>
 
-      {/* ✅ SMS Consent Modal */}
       {showConsentModal && (
         <div className={styles.modalOverlay}>
           <div className={styles.modalBox}>
