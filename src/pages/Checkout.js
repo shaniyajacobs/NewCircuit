@@ -53,12 +53,11 @@ const Checkout = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  // 🔥 SPEED OPTIMIZATION: Check local storage immediately on initial render
+  //  SPEED OPTIMIZATION: Check local storage immediately on initial render
   const [paypalClientId, setPaypalClientId] = useState(() => {
     return localStorage.getItem('paypalClientId') || null;
   });
 
-  // 🔥 Removed hardcoded $28 fallback
   const basePrice = price !== undefined ? Number(price) : 0;
   const finalPrice = Math.max(0, basePrice - discountAmount);
   const isFree = finalPrice === 0;
@@ -306,17 +305,22 @@ const Checkout = () => {
         eventType: selectedGender ? getTicketLabel(selectedGender) + " Ticket" : 'General',
         claimedFromWaitlist: isClaim || false,
       }, { merge: true });
-
-      // Non-blocking SMS/Email triggers
+      // Terms of Service SMS (non-blocking)
       try {
         const sendTerms = httpsCallable(functions, 'sendTermsSMS');
         await sendTerms({ phoneNumber: userPhone || authUser?.phoneNumber || '' });
+        console.log(' Terms SMS sent successfully');
+        
+        //  Wait 3 seconds so the messages don't merge on the user's phone
+        await new Promise(resolve => setTimeout(resolve, 3000)); 
       } catch (termsError) {
-        console.error('Terms SMS failed:', termsError);
+        console.error('Terms SMS failed (non-blocking):', termsError);
       }
       
+      // Send SMS confirmation (non-blocking)
       try {
         const sendConfirmation = httpsCallable(functions, 'sendPurchaseConfirmation');
+
         await sendConfirmation({
           phoneNumber: userPhone || authUser?.phoneNumber || '',
           eventTitle: eventTitle,
@@ -360,7 +364,6 @@ const Checkout = () => {
           {isClaim && <p className={styles.successText}><strong>🎫 You claimed your waitlist spot!</strong></p>}
           <p className={styles.successText}><strong>Venue:</strong> {venue || 'TBD'}</p>
           <p className={styles.successText}><strong>Date:</strong> {formatEventDate()}</p>
-          {/* 🔥 REMOVED: Go to Dashboard button */}
           <p className={styles.successText} style={{ marginTop: '20px' }}>
             A confirmation text has been sent to your phone with your dashboard link.
           </p>

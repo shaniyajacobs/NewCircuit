@@ -202,12 +202,11 @@ function AppContent() {
         <Route path="/event-registration" element={<Navigate to="/events" replace />} />
         <Route path="/admin-login" element={<Navigate to="/login" replace />} />
         
-
-        <Route path="/outfit/:eventId/:phone" element={<OutfitDescription />} />
-        <Route path="/checkin/:eventId/:phone" element={<CheckIn />} />
-        <Route path="/event/:eventId/lobby/:phone" element={<EventLobby />} />
-        <Route path="/event/:eventId/night/:phone" element={<EventNight />} />
-        <Route path="/event/:eventId/selections/:phone" element={<EventSelections />} />
+        <Route path="/outfit/:eventId/:attendeeId" element={<OutfitDescription />} />
+        <Route path="/checkin/:eventId/:attendeeId" element={<CheckIn />} />
+        <Route path="/event/:eventId/lobby/:attendeeId" element={<EventLobby />} />
+        <Route path="/event/:eventId/night/:attendeeId" element={<EventNight />} />
+        <Route path="/event/:eventId/selections/:attendeeId" element={<EventSelections />} />
         <Route path="/verify-login-otp" element={<VerifyLoginOTP />} />
           <Route path="/dashboard/*" element={
           <PrivateRoute>

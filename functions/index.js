@@ -3817,10 +3817,13 @@ exports.claimWaitlistSpot = onCall(
             to: phoneNumber,
             messagingServiceSid: twilioMessagingServiceSid.value(),
           });
-          console.log(`✅ Welcome/Terms SMS sent to ${phoneNumber}`);
+        console.log(`✅ Welcome/Terms SMS sent to ${phoneNumber}`);
         } catch (smsErr) {
           console.error('Welcome SMS failed (non-blocking):', smsErr);
         }
+
+        // Wait 3 seconds so the messages don't merge
+        await new Promise(r => setTimeout(r, 3000));
 
         // 4b. Purchase confirmation SMS
         try {
@@ -3829,7 +3832,7 @@ exports.claimWaitlistSpot = onCall(
           const venue = eventData.venue || 'TBD';
           const ticketType = gender === 'female' ? "Women's" : gender === 'male' ? "Men's" : 'General';
 
-          // 🔥 FIX: Corrected the broken template literal and removed dashboard URL
+          //  Corrected the broken template literal and removed dashboard URL
           const message = `You are registered for ${eventTitle}! ${eventDate} at ${venue}. We can't wait to see you there!`;
 
           await client.messages.create({
@@ -4290,7 +4293,6 @@ exports.autoComputeMatches = onSchedule(
     }
   }
 );
-
 // ========================================================
 // SEND EVENT SMS – with duplicate prevention, rich content
 // ========================================================
@@ -4323,8 +4325,12 @@ exports.sendEventSMS = onCall(
       throw new HttpsError('not-found', 'Attendee not found');
     }
     const attendeeData = attendeeSnap.data();
+    
+    //  Define 'phone'
     const phone = attendeeData.phoneNumber || attendeeData.userId;
-    if (!phoneNumber) {
+    
+    //  Use 'phone' here
+    if (!phone) {
       console.warn(`No phone number for attendee ${attendeeId}`);
       return { success: false, message: 'No phone number' };
     }
@@ -4348,7 +4354,8 @@ exports.sendEventSMS = onCall(
     // Check if SMS already sent for this type
     const smsSent = attendeeData.smsSent || {};
     if (smsSent[flagKey]) {
-      console.log(`SMS type ${type} already sent to ${phoneNumber}, skipping.`);
+      //  Use 'phone' here
+      console.log(`SMS type ${type} already sent to ${phone}, skipping.`);
       return { success: true, message: 'Already sent' };
     }
 
@@ -4402,13 +4409,15 @@ exports.sendEventSMS = onCall(
       twilioAccountSid.value(),
       twilioAuthToken.value()
     );
-        try {
+    
+    try {
       await client.messages.create({
         body: smsBody,
-        to: phoneNumber,
-                messagingServiceSid: twilioMessagingServiceSid.value(),
+        to: phone, // : Use 'phone' here
+        messagingServiceSid: twilioMessagingServiceSid.value(),
       });
-      console.log(` SMS sent to ${phoneNumber} for type: ${type}`);
+      // : Use 'phone' here
+      console.log(`✅ SMS sent to ${phone} for type: ${type}`);
 
       // Map SMS types to Klaviyo metric names
       const klaviyoMetricMap = {
@@ -4442,13 +4451,13 @@ exports.sendEventSMS = onCall(
             eventTime: eventData.time || 'Scheduled Time',
             outfitLink: `${baseUrl}/outfit/${eventId}/${attendeeId}`,
             headline: headlineMap[type] || 'Event Update',
-            smsBody: smsBody // We pass the exact SMS text so the email matches!
+            smsBody: smsBody
           },
           apiKey: klaviyoApiKey.value().trim()
         });
       }
     } catch (smsError) {
-      console.error(' SMS send error:', smsError);
+      console.error('❌ SMS send error:', smsError);
       return { success: false, error: smsError.message };
     }
 
@@ -4499,9 +4508,9 @@ exports.sendEventSMS = onCall(
             }),
           });
           if (!response.ok) {
-            console.error(' Klaviyo event error:', await response.text());
+            console.error('❌ Klaviyo event error:', await response.text());
           } else {
-            console.log(` Klaviyo event sent for ${email}`);
+            console.log(`✅ Klaviyo event sent for ${email}`);
           }
         }
       } catch (klaviyoError) {
@@ -4608,9 +4617,10 @@ exports.send15MinLobbySMS = onSchedule(
 
           // SAFETY GUARD: Skip if they already got the 15-min text
           if (a.smsSent?.lobby) continue;
-          // Inside exports.send15MinLobbySMS -> inside the attendee loop:
-          const singleLink = `${WEB_APP_BASE_URL}/outfit/${eventDoc.id}/${encodeURIComponent(phone)}`;
-          const msg = `⏰ 15 minutes until Circuit starts! If you haven't already, please tap the link we sent earlier to check in and confirm your outfit:\n${singleLink}`;
+
+          // Use attendeeDoc.id instead of phone
+          const lobbyLink = `${WEB_APP_BASE_URL}/outfit/${eventDoc.id}/${attendeeDoc.id}`;
+          const msg = `⏰ 15 minutes until Circuit starts! If you haven't already, please tap the link we sent earlier to check in and confirm your outfit:\n${lobbyLink}`;
           try {
             await client.messages.create({
               body: msg,
@@ -4764,86 +4774,120 @@ exports.twilioSmsWebhook = onRequest(
     region: "us-central1",
     runtime: "nodejs24",
     secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
-    //  Explicitly tell Firebase to parse the body as form-urlencoded
-    useBodyParser: ['urlencoded'],
+    useBodyParser: ['urlencoded'], // 🔥 Crucial for Twilio
   },
   async (req, res) => {
-    // Twilio sends data as application/x-www-form-urlencoded
-    const fromPhone = req.body.From;
-    const messageBody = (req.body.Body || "").trim().toUpperCase();
-
-    console.log(`Inbound SMS from ${fromPhone}: ${messageBody}`);
-
-    // Twilio expects a 200 OK with TwiML to avoid errors
+    // Twilio expects a 200 OK immediately
     res.set('Content-Type', 'text/xml');
     res.status(200).send('<Response></Response>');
 
+    // Ensure we have the data
+    const fromPhone = req.body.From;
+    const messageBody = (req.body.Body || "").trim().toUpperCase();
+
+    console.log(`[Webhook] Received inbound SMS from ${fromPhone}: ${messageBody}`);
+
     if (!fromPhone) {
+      console.log(`[Webhook] Error: No From number provided.`);
+      return;
+    }
+
+    if (messageBody !== 'YES') {
+      console.log(`[Webhook] Ignoring message. User did not reply YES.`);
       return;
     }
 
     try {
       const db = admin.firestore();
       
-      // Find the user by phone number
-      const userSnap = await db.collection('users').doc(fromPhone).get();
+      // 1. Find the user
+      // We check the DB with and without the '+' sign just in case
+      let userSnap = await db.collection('users').doc(fromPhone).get();
       if (!userSnap.exists) {
-        console.log(`User not found for ${fromPhone}`);
+        const phoneWithoutPlus = fromPhone.replace('+', '');
+        userSnap = await db.collection('users').doc(phoneWithoutPlus).get();
+      }
+
+      if (!userSnap.exists) {
+        console.log(`[Webhook] Error: User not found in Firestore for ${fromPhone}`);
         return;
       }
 
-      // Only process if they replied YES
-      if (messageBody === 'YES') {
-        // Check if they already confirmed to prevent double-texting
-        if (userSnap.data().attendingConfirmed === true) return;
+      const userData = userSnap.data();
+      const actualUserPhone = userSnap.id; // The exact ID stored in Firestore
 
-        // 1. Mark as confirmed in Firestore
-        await userSnap.ref.update({ attendingConfirmed: true });
-
-        // 2. Find their upcoming event to get the outfit link
-        const latestEventId = userSnap.data().latestEventId;
-        if (!latestEventId) return;
-
-        const eventDoc = await db.collection('events').doc(latestEventId).get();
-        const eventData = eventDoc.data() || {};
-        
-        // Find their attendee doc to get the exact doc ID for the outfit link
-        const attendeesSnap = await db.collection('events').doc(latestEventId).collection('signedUpUsers')
-          .where('phoneNumber', '==', fromPhone).get();
-          
-        if (!attendeesSnap.empty) {
-          const attendeeId = attendeesSnap.docs[0].id;
-          const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
-          
-          //  THE ONE AND ONLY SMART LINK
-          const singleLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
-          
-          // --- TEXT 1: The Link ---
-          await client.messages.create({
-            body: `Great! Thank you for confirming. Please open the following web link and input your description now, so we can start to set up your pairings. 🌟\n${singleLink}`,
-            to: fromPhone,
-            messagingServiceSid: twilioMessagingServiceSid.value(),
-          });
-
-          // Small delay to ensure they receive them in order
-          await new Promise(r => setTimeout(r, 2000)); 
-
-          // --- TEXT 2: The Arrival Instructions ---
-          const zone = eventData.timeZone || 'America/New_York';
-          const startTime = eventData.startTime?.toMillis?.() || eventData.startTime;
-          const lateTime = new Date(startTime - 15 * 60 * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
-
-          await client.messages.create({
-            body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link. If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.`,
-            to: fromPhone,
-            messagingServiceSid: twilioMessagingServiceSid.value(),
-          });
-          
-          console.log(`Confirmation & Outfit link sent to ${fromPhone}`);
-        }
+      if (userData.attendingConfirmed === true) {
+        console.log(`[Webhook] User ${actualUserPhone} already confirmed. Skipping.`);
+        return;
       }
+
+      await userSnap.ref.update({ attendingConfirmed: true });
+
+      const latestEventId = userData.latestEventId;
+      if (!latestEventId) {
+        console.log(`[Webhook] Error: No latestEventId found for user ${actualUserPhone}`);
+        return;
+      }
+
+      // 2. Find their attendee doc
+      const eventDoc = await db.collection('events').doc(latestEventId).get();
+      const eventData = eventDoc.data() || {};
+      
+      // Search for attendee using phone variants
+      let attendeesSnap = await db.collection('events').doc(latestEventId).collection('signedUpUsers')
+        .where('phoneNumber', '==', actualUserPhone).get();
+        
+      if (attendeesSnap.empty) {
+        // Try the other format
+        const altPhone = actualUserPhone.startsWith('+') ? actualUserPhone.replace('+', '') : '+' + actualUserPhone;
+        attendeesSnap = await db.collection('events').doc(latestEventId).collection('signedUpUsers')
+          .where('phoneNumber', '==', altPhone).get();
+      }
+
+      if (attendeesSnap.empty) {
+        console.log(`[Webhook] Error: No attendee found in event ${latestEventId} for phone ${actualUserPhone}`);
+        return;
+      }
+        
+      const attendeeId = attendeesSnap.docs[0].id;
+      const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
+      
+      // 3. Send the SMS
+      const singleLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
+      
+      console.log(`[Webhook] Sending outbound SMS to ${fromPhone}...`);
+
+      try {
+        await client.messages.create({
+          body: `Great! Thank you for confirming. Please open the following web link and input your description now, so we can start to set up your pairings. 🌟\n${singleLink}`,
+          to: fromPhone,
+          messagingServiceSid: twilioMessagingServiceSid.value(),
+        });
+        console.log(`[Webhook] Success: First SMS sent to ${fromPhone}`);
+      } catch (twilioError) {
+        console.error(`[Webhook] Twilio API Error (First Text):`, twilioError);
+      }
+
+      await new Promise(r => setTimeout(r, 2000)); 
+
+      // 4. Send the Arrival Instructions
+      const zone = eventData.timeZone || 'America/New_York';
+      const startTime = eventData.startTime?.toMillis?.() || eventData.startTime;
+      const lateTime = new Date(startTime - 15 * 60 * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone });
+
+      try {
+        await client.messages.create({
+          body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link. If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.`,
+          to: fromPhone,
+          messagingServiceSid: twilioMessagingServiceSid.value(),
+        });
+        console.log(`[Webhook] Success: Second SMS sent to ${fromPhone}`);
+      } catch (twilioError) {
+        console.error(`[Webhook] Twilio API Error (Second Text):`, twilioError);
+      }
+
     } catch (error) {
-      console.error('Error handling inbound SMS:', error);
+      console.error('[Webhook] Critical Error handling inbound SMS:', error);
     }
   }
 );
