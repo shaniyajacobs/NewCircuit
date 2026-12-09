@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import AOS from 'aos';
 import { Elements } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
@@ -165,9 +165,16 @@ function App() {
 function AppContent() {
   usePageTitle();
   const location = useLocation();
+  const isFirstLoad = useRef(true);
 
-  // Track PageView on every route change
+  //  Track PageView on route changes (Skipping the first load to prevent duplicates)
   useEffect(() => {
+    if (isFirstLoad.current) {
+      // Skip the very first render because index.html already fired PageView
+      isFirstLoad.current = false;
+      return;
+    }
+
     if (typeof window.fbq === 'function') {
       window.fbq('track', 'PageView');
     }
