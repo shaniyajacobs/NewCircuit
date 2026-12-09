@@ -1,25 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
-import { doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
 
 const CheckIn = () => {
-  const { eventId, phone, attendeeId } = useParams();
+  const { eventId, attendeeId } = useParams();
   const navigate = useNavigate();
-  const phoneNumber = phone || attendeeId;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [event, setEvent] = useState(null);
   const [attendee, setAttendee] = useState(null);
-  const [attendeeDocId, setAttendeeDocId] = useState(null);
   const [showEtaInput, setShowEtaInput] = useState(false);
   const [etaMinutes, setEtaMinutes] = useState(5);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!eventId || !phoneNumber) {
-      setError('Missing event or phone information.');
+    if (!eventId || !attendeeId) {
+      setError('Missing event or attendee information.');
       setLoading(false);
       return;
     }
@@ -31,19 +29,17 @@ const CheckIn = () => {
         if (!eventSnap.exists()) throw new Error('Event not found');
         setEvent(eventSnap.data());
 
-        const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
-        const q = query(attendeesRef, where('phoneNumber', '==', phoneNumber));
-        const querySnapshot = await getDocs(q);
+        // 🔥 FIX: Direct document fetch
+        const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+        const attendeeSnap = await getDoc(attendeeRef);
 
-        if (querySnapshot.empty) {
+        if (!attendeeSnap.exists()) {
           setError('Attendee not found. Please make sure you registered for this event.');
           setLoading(false);
           return;
         }
 
-        const docSnap = querySnapshot.docs[0];
-        setAttendeeDocId(docSnap.id);
-        setAttendee(docSnap.data());
+        setAttendee(attendeeSnap.data());
         setLoading(false);
       } catch (err) {
         setError(err.message);
@@ -51,17 +47,17 @@ const CheckIn = () => {
       }
     };
     fetchData();
-  }, [eventId, phoneNumber]);
+  }, [eventId, attendeeId]);
 
   const handleCheckIn = async (status) => {
-    if (!attendeeDocId) {
+    if (!attendeeId) {
       setError('Attendee not found. Please refresh and try again.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeDocId);
+      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
       const updateData = { checkInStatus: status };
 
       if (status === 'late') {
@@ -72,7 +68,7 @@ const CheckIn = () => {
       }
 
       await updateDoc(attendeeRef, updateData);
-    navigate(`/event/${eventId}/lobby/${phoneNumber}`);
+      navigate(`/event/${eventId}/lobby/${attendeeId}`);
     } catch (err) {
       setError('Failed to check in. Please try again.');
       console.error(err);

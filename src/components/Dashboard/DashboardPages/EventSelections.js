@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { collection, getDocs, doc, updateDoc, query, where } from 'firebase/firestore';
-import { db, auth } from '../../../firebaseConfig';
+import { collection, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { db } from '../../../firebaseConfig';
 
 /* ============================================================
    PRESENTATION ONLY — shared style tag, no logic touched.
@@ -31,7 +31,7 @@ const canvasBg =
   'linear-gradient(160deg, #fdfaf3 0%, #f4ecd9 100%)';
 
 const EventSelections = () => {
-  const { eventId, phone } = useParams();
+  const { eventId, attendeeId } = useParams();
   const navigate = useNavigate();
   const [attendees, setAttendees] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -39,39 +39,38 @@ const EventSelections = () => {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [currentUserDocId, setCurrentUserDocId] = useState(null);
-
-  const user = auth.currentUser;
+  const [userPhoneNumber, setUserPhoneNumber] = useState(null);
 
   useEffect(() => {
     const fetchData = async () => {
-      if (!eventId) return;
+      if (!eventId || !attendeeId) {
+        setError('Missing event or attendee identifier.');
+        setLoading(false);
+        return;
+      }
 
       try {
         const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
-        let q;
-        if (phone) {
-          q = query(attendeesRef, where('phoneNumber', '==', phone));
-        } else if (user) {
-          q = query(attendeesRef, where('userId', '==', user.uid));
-        } else {
-          setError('No user identifier found.');
-          setLoading(false);
-          return;
-        }
+        
+        // 🔥 FIX: Direct fetch by attendeeId
+        const currentDocRef = doc(attendeesRef, attendeeId);
+        const currentDocSnap = await getDoc(currentDocRef);
 
-        const querySnapshot = await getDocs(q);
-        if (querySnapshot.empty) {
+        if (!currentDocSnap.exists()) {
           setError('Attendee not found.');
           setLoading(false);
           return;
         }
 
-        const currentDoc = querySnapshot.docs[0];
-        setCurrentUserDocId(currentDoc.id);
-        const currentData = currentDoc.data();
+        setCurrentUserDocId(currentDocSnap.id);
+        const currentData = currentDocSnap.data();
+        
+        // Save phone number for the Back to Dashboard button
+        setUserPhoneNumber(currentData.phoneNumber || currentData.userId || null);
+
         const myRoundAssignments = currentData.roundAssignments || {};
 
-        console.log(' My doc ID:', currentDoc.id);
+        console.log(' My doc ID:', currentDocSnap.id);
         console.log(' My roundAssignments:', myRoundAssignments);
 
         // Get unique partner IDs from roundAssignments
@@ -122,7 +121,7 @@ const EventSelections = () => {
     };
 
     fetchData();
-  }, [eventId, phone, user]);
+  }, [eventId, attendeeId]);
 
   const toggleSelect = (id) => {
     if (selected.includes(id)) {
@@ -226,13 +225,11 @@ const EventSelections = () => {
             </p>
             <button
               onClick={() => {
-                if (phone) {
-                  // Save the phone number so the dashboard knows who to load, 
-                  // then navigate directly to their personalized URL
-                  localStorage.setItem('guestUid', phone);
-                  navigate(`/dashboard/${encodeURIComponent(phone)}`);
+                // 🔥 FIX: Use the stored phone number for dashboard routing
+                if (userPhoneNumber) {
+                  localStorage.setItem('guestUid', userPhoneNumber);
+                  navigate(`/dashboard/${encodeURIComponent(userPhoneNumber)}`);
                 } else {
-                  // Fallback for logged-in users
                   navigate('/dashboard');
                 }
               }}
@@ -320,16 +317,11 @@ const EventSelections = () => {
                     attendee.userName ||
                     attendee.displayName ||
                     'Unknown';
-
                   const outfit = attendee.outfitDescription || 'No outfit';
                   const isSelected = selected.includes(attendee.id);
-                  
-                  // Check if this person was a no-show (or never checked in)
-                  const isNoShow = attendee.checkInStatus === 'noShow' || !attendee.checkInStatus;
-                  
-                  // Dim the card if the limit is reached OR if they were a no-show
-                  const isDimmed = (atLimit && !isSelected) || isNoShow;
+                  const isDimmed = atLimit && !isSelected;
                   const initial = name.charAt(0).toUpperCase();
+
                   return (
                     <button
                       key={attendee.id}
@@ -371,13 +363,6 @@ const EventSelections = () => {
                         <p className="m-0 mt-1.5 text-[13.5px] leading-snug text-[#4a4540]">
                           {outfit}
                         </p>
-                        
-                        {/* The No Show Badge */}
-                        {isNoShow && (
-                          <span className="inline-block mt-2 rounded bg-[#fdecef] px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7385a]">
-                            No Show
-                          </span>
-                        )}
                         {/*  Display the notes saved during the date */}
                         {attendee.savedNote && (
                           <div className="mt-3 rounded-lg bg-[#fffaf0] p-3 border border-[#eae4d2]">

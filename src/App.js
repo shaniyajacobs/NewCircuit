@@ -162,9 +162,17 @@ function App() {
     </ProfileProvider>
   );
 }
-
 function AppContent() {
   usePageTitle();
+  const location = useLocation();
+
+  // Track PageView on every route change
+  useEffect(() => {
+    if (typeof window.fbq === 'function') {
+      window.fbq('track', 'PageView');
+    }
+  }, [location]);
+
   return (
     <ScrollToTop>
       <Routes>

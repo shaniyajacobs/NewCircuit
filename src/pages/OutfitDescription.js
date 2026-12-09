@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
-import { doc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 
 /* ============================================================
    PRESENTATION ONLY — shared style tag, no logic touched.
@@ -26,22 +26,15 @@ const StyleTag = () => (
 );
 
 const OutfitDescription = () => {
-  const { eventId, phone: paramPhone } = useParams();
-  const location = useLocation();
+  const { eventId, attendeeId } = useParams();
   const navigate = useNavigate();
   const [outfit, setOutfit] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [attendeeId, setAttendeeId] = useState(null);
-
-  // Get phone from URL param OR query param
-  const queryParams = new URLSearchParams(location.search);
-  const queryPhone = queryParams.get('phone');
-  const phoneNumber = paramPhone || queryPhone;
 
   useEffect(() => {
-    if (!phoneNumber || !eventId) {
+    if (!attendeeId || !eventId) {
       setError('Missing attendee or event information.');
       setLoading(false);
       return;
@@ -49,34 +42,28 @@ const OutfitDescription = () => {
 
     const findAttendee = async () => {
       try {
-        const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
-        const q = query(attendeesRef, where('phoneNumber', '==', phoneNumber));
-        const querySnapshot = await getDocs(q);
+        // Fetch the attendee directly by their Firestore Document ID
+        const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+        const docSnap = await getDoc(attendeeRef);
 
-        if (querySnapshot.empty) {
+        if (!docSnap.exists()) {
           setError('Attendee not found. Please make sure you registered for this event.');
           setLoading(false);
           return;
         }
 
-        const docSnap = querySnapshot.docs[0];
-        const docId = docSnap.id;
         const data = docSnap.data();
         
-        // SMART LINK LOGIC
-        // If they already submitted an outfit, skip this page and send them forward
+        // Smart Link Logic
         if (data.outfitDescription && data.outfitDescription.trim() !== '') {
           if (data.checkInStatus === 'onTime' || data.checkInStatus === 'late') {
-            // Already checked in -> Go to Lobby
-            navigate(`/event/${eventId}/lobby/${phoneNumber}`);
+            navigate(`/event/${eventId}/lobby/${attendeeId}`);
           } else {
-            // Outfit done, but needs to check in -> Go to Check In
-            navigate(`/checkin/${eventId}/${phoneNumber}`);
+            navigate(`/checkin/${eventId}/${attendeeId}`);
           }
-          return; // Stop loading the form
+          return; 
         }
 
-        setAttendeeId(docId);
         setOutfit(data.outfitDescription || '');
         setLoading(false);
       } catch (err) {
@@ -87,7 +74,7 @@ const OutfitDescription = () => {
     };
 
     findAttendee();
-  }, [eventId, phoneNumber]);
+  }, [eventId, attendeeId, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -103,7 +90,7 @@ const OutfitDescription = () => {
     try {
       const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
       await updateDoc(attendeeRef, { outfitDescription: outfit });
-      navigate(`/checkin/${eventId}/${phoneNumber}`);
+      navigate(`/checkin/${eventId}/${attendeeId}`);
     } catch (err) {
       setError('Failed to save. Please try again.');
       console.error(err);

@@ -5,7 +5,7 @@ import { doc, getDoc, onSnapshot, collection, query, where, getDocs } from 'fire
 import { getFunctions, httpsCallable } from 'firebase/functions'; 
 
 const EventLobby = () => {
-  const { eventId, phone } = useParams();
+  const { eventId, attendeeId } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,7 +15,6 @@ const EventLobby = () => {
   const [partners, setPartners] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
   const [timeOffset, setTimeOffset] = useState(0); 
-  const [attendeeDocId, setAttendeeDocId] = useState(null);
   const intervalRef = useRef();
 
   const getTimestampMillis = (ts) => {
@@ -39,8 +38,8 @@ const EventLobby = () => {
   }, []);
 
   useEffect(() => {
-    if (!eventId || !phone) {
-      setError('Missing event or phone information.');
+    if (!eventId || !attendeeId) {
+      setError('Missing event or attendee information.');
       setLoading(false);
       return;
     }
@@ -57,17 +56,17 @@ const EventLobby = () => {
         });
         window.__unsubscribeLobbyEvent = unsubEvent;
 
-        const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
-        const q = query(attendeesRef, where('phoneNumber', '==', phone));
-        const querySnapshot = await getDocs(q);
-        if (querySnapshot.empty) {
-          setError('Attendee not found for this phone number.');
+        // Direct document fetch using attendeeId
+        const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+        const attendeeSnap = await getDoc(attendeeRef);
+        
+        if (!attendeeSnap.exists()) {
+          setError('Attendee not found.');
           setLoading(false);
           return;
         }
-        const docSnap = querySnapshot.docs[0];
-        setAttendeeDocId(docSnap.id);
-        const attendeeData = docSnap.data();
+        
+        const attendeeData = attendeeSnap.data();
         console.log(' Attendee data:', attendeeData);
         setRoundAssignments(attendeeData.roundAssignments || {});
         console.log('Round assignments:', attendeeData.roundAssignments || 'none');
@@ -78,7 +77,6 @@ const EventLobby = () => {
             const map = {};
             snapshot.forEach((doc) => {
               const data = doc.data();
-              // Sanitize the string "undefined" from the database
               const rawFirst = data.firstName === 'undefined' ? '' : data.firstName;
               const rawLast = data.lastName === 'undefined' ? '' : data.lastName;
               
@@ -109,21 +107,19 @@ const EventLobby = () => {
       if (window.__unsubscribeLobbyEvent) window.__unsubscribeLobbyEvent(); 
       clearInterval(intervalRef.current);
     };
-  }, [eventId, phone]);
+  }, [eventId, attendeeId]);
   
   // Timer to navigate to night when round 1 starts
   useEffect(() => {
     if (!event) return;
 
     const updateTimer = () => {
-      const now = Date.now() + timeOffset; // Uses Server Time
+      const now = Date.now() + timeOffset; 
       let targetTime = 0;
 
-      // If rounds are generated, count down to Round 1
       if (roundStartTimes.length > 0) {
         targetTime = getTimestampMillis(roundStartTimes[0]);
       } 
-      // If rounds not generated yet, count down to the actual event start time
       else if (event.startTime) {
         targetTime = event.startTime.toMillis ? event.startTime.toMillis() : new Date(event.startTime).getTime();
       }
@@ -131,7 +127,7 @@ const EventLobby = () => {
       if (targetTime > 0) {
         const diff = targetTime - now;
         if (diff <= 0) {
-          navigate(`/event/${eventId}/night/${phone}`);
+          navigate(`/event/${eventId}/night/${attendeeId}`);
           return;
         }
         setTimeLeft(Math.floor(diff / 1000));
@@ -141,17 +137,17 @@ const EventLobby = () => {
     updateTimer();
     intervalRef.current = setInterval(updateTimer, 1000);
     return () => clearInterval(intervalRef.current);
-  }, [roundStartTimes, event, navigate, eventId, phone, timeOffset]); // 🔥 Added timeOffset to deps
+  }, [roundStartTimes, event, navigate, eventId, attendeeId, timeOffset]);
 
-  // Force redirect if event has already started (for late joiners)
+  // Force redirect if event has already started
   useEffect(() => {
     if (roundStartTimes.length === 0) return;
     const firstStart = getTimestampMillis(roundStartTimes[0]);
-    const now = Date.now() + timeOffset; // Uses Server Time
+    const now = Date.now() + timeOffset;
     if (now >= firstStart) {
-      navigate(`/event/${eventId}/night/${phone}`);
+      navigate(`/event/${eventId}/night/${attendeeId}`);
     }
-  }, [roundStartTimes, navigate, eventId, phone, timeOffset]); // 🔥 Added timeOffset to deps
+  }, [roundStartTimes, navigate, eventId, attendeeId, timeOffset]);
 
   const renderRounds = () => {
     const rounds = Object.keys(roundAssignments).sort(

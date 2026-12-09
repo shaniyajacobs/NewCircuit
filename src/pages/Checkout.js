@@ -336,6 +336,17 @@ const Checkout = () => {
         console.error('Purchase SMS failed:', smsError);
       }
 
+      //  Purchase (Fires only after everything succeeds)
+      if (typeof window.fbq === 'function') {
+        window.fbq('track', 'Purchase', {
+          value: Number(finalPrice) || 20.00,
+          currency: 'USD',
+          content_name: eventTitle || 'Circuit Event Ticket',
+          content_ids: [eventId],
+          content_type: 'product'
+        });
+      }
+
       setSuccess(true);
     } catch (err) {
       console.error('Error processing payment:', err);
@@ -474,6 +485,16 @@ const Checkout = () => {
                 <PayPalButtons
                   style={{ layout: 'vertical', color: 'black', shape: 'rect', label: 'pay' }}
                   createOrder={(data, actions) => {
+                    // Meta Pixel: InitiateCheckout
+                    if (typeof window.fbq === 'function') {
+                      window.fbq('track', 'InitiateCheckout', {
+                        value: Number(finalPrice) || 20.00,
+                        currency: 'USD',
+                        content_name: eventTitle || 'Circuit Event Ticket',
+                        content_type: 'product'
+                      });
+                    }
+
                     return actions.order.create({
                       purchase_units: [
                         {

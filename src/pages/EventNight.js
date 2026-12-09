@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
-import { doc, getDoc, onSnapshot, updateDoc, collection, query, where, getDocs } from 'firebase/firestore'; 
+import { doc, getDoc, onSnapshot, updateDoc, collection } from 'firebase/firestore'; 
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 
-
 /* ============================================================
    PRESENTATION ONLY — design tokens & shared style block.
-   These do not affect logic, state, or side effects.
    ============================================================ */
 
 const canvasStyle = {
@@ -92,13 +90,12 @@ const StyleTag = () => (
    ============================================================ */
 
 const EventNight = () => {
-  const { eventId, phone } = useParams();
+  const { eventId, attendeeId } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [event, setEvent] = useState(null);
   const [attendee, setAttendee] = useState(null);
-  const [attendeeDocId, setAttendeeDocId] = useState(null);
   const [allAttendees, setAllAttendees] = useState({});
   const [roundAssignments, setRoundAssignments] = useState({});
   const [roundStartTimes, setRoundStartTimes] = useState([]);
@@ -110,7 +107,6 @@ const EventNight = () => {
   const [phase, setPhase] = useState('preRound');
   const [timeLeft, setTimeLeft] = useState(0);
   const [timeOffset, setTimeOffset] = useState(0);
-  const [lastRoundWasNoShow, setLastRoundWasNoShow] = useState(false);
   const intervalRef = useRef();
   const lastSmsSentRef = useRef({}); 
   const [noteStatus, setNoteStatus] = useState('');
@@ -137,23 +133,19 @@ const EventNight = () => {
 
   // SMS sender
   const sendSMS = useCallback(async (type, data) => {
-    //  Don't try to send if we don't have the Firestore Doc ID yet
-    if (!attendeeDocId) {
-      console.warn("No attendeeDocId yet, skipping SMS");
-      return;
-    }
+    if (!attendeeId) return;
     try {
       const functions = getFunctions();
       const func = httpsCallable(functions, 'sendEventSMS');
-      // Use attendeeDocId instead of phone
-      await func({ type, ...data, attendeeId: attendeeDocId, eventId });
+      await func({ type, ...data, attendeeId: attendeeId, eventId });
     } catch (err) {
       console.error('SMS send error:', err);
     }
-  }, [attendeeDocId, eventId]);
+  }, [attendeeId, eventId]);
+
   useEffect(() => {
-    if (!eventId || !phone) {
-      setError('Missing event or phone.');
+    if (!eventId || !attendeeId) {
+      setError('Missing event or attendee.');
       setLoading(false);
       return;
     }
@@ -171,17 +163,17 @@ const EventNight = () => {
         });
         window.__unsubscribeEventNightEvent = unsubEvent;
 
-        const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
-        const q = query(attendeesRef, where('phoneNumber', '==', phone));
-        const querySnapshot = await getDocs(q);
-        if (querySnapshot.empty) {
+        // 🔥 FIX: Direct document fetch
+        const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+        const attendeeSnap = await getDoc(attendeeRef);
+        
+        if (!attendeeSnap.exists()) {
           setError('Attendee not found.');
           setLoading(false);
           return;
         }
-        const docSnap = querySnapshot.docs[0];
-        setAttendeeDocId(docSnap.id);
-        const attendeeData = docSnap.data();
+        
+        const attendeeData = attendeeSnap.data();
         setAttendee(attendeeData);
         setRoundAssignments(attendeeData.roundAssignments || {});
 
@@ -208,17 +200,14 @@ const EventNight = () => {
       if (window.__unsubscribeEventNightEvent) window.__unsubscribeEventNightEvent();
       clearInterval(intervalRef.current);
     };
-  }, [eventId, phone]);
+  }, [eventId, attendeeId]);
 
-  //  Step 3 – Update state to handle noShow phase
   const updateState = useCallback(() => {
     if (!event || !attendee || Object.keys(allAttendees).length === 0) return;
-        const now = Date.now() + timeOffset;
+    const now = Date.now() + timeOffset;
     const starts = roundStartTimes;
     if (!starts || starts.length === 0) return;
 
-    //  If the current user checked in as "late" and hasn't arrived yet,
-    // show a dedicated "You're Running Late" screen.
     const myStatus = attendee.checkInStatus;
     const myArrived = attendee.arrivedAtEvent === true;
 
@@ -256,7 +245,7 @@ const EventNight = () => {
       if (now >= lastEnd) {
         setPhase('postEvent');
         sendSMS('eventEnd', {});
-        navigate(`/event/${eventId}/selections/${phone}`);
+        navigate(`/event/${eventId}/selections/${attendeeId}`);
         return;
       }
       // Break (between rounds)
@@ -290,9 +279,10 @@ const EventNight = () => {
       // Fallback to post‑event
       setPhase('postEvent');
       sendSMS('eventEnd', {});
-      navigate(`/event/${eventId}/selections/${phone}`);
+      navigate(`/event/${eventId}/selections/${attendeeId}`);
       return;
     }
+
     // In a round
     const roundNum = idx + 1;
     const roundKey = `round${roundNum}`;
@@ -302,7 +292,6 @@ const EventNight = () => {
     setCurrentRoundIndex(idx);
     
     if (!partnerData) {
-      // User has a BYE this round (no partner assigned)
       setPhase('bye');
       const roundEnd = getTimestampMillis(starts[idx]) + event.roundDurationSeconds * 1000;
       setTimeLeft(Math.max(0, Math.floor((roundEnd - now) / 1000)));
@@ -318,7 +307,7 @@ const EventNight = () => {
 
       setPartnerStatus(status);
       setPartnerEta(status === 'late' ? partnerData.eta : null);
-      // If partner is no‑show, treat as noShow phase
+      
       if (status === 'noShow') {
         setPhase('noShow');
         const nextStart = getTimestampMillis(starts[idx + 1]);
@@ -326,9 +315,9 @@ const EventNight = () => {
           const diff = Math.floor((nextStart - now) / 1000);
           setTimeLeft(Math.max(0, diff));
         } else {
-          // It's the last round. Wait for the timer to end instead of kicking them immediately.
-          const roundEnd = getTimestampMillis(starts[idx]) + event.roundDurationSeconds * 1000;
-          setTimeLeft(Math.max(0, Math.floor((roundEnd - now) / 1000)));
+          setPhase('postEvent');
+          sendSMS('eventEnd', {});
+          navigate(`/event/${eventId}/selections/${attendeeId}`);
         }
         sendSMS('noShow', {
           roundNum,
@@ -351,7 +340,7 @@ const EventNight = () => {
             partnerOutfit: partnerData.outfitDescription || '',
             icebreaker: icebreakers[idx] || '',
           });
-          lastSmsSentRef.current[`round_${roundNum}`] = true; // Mark as sent
+          lastSmsSentRef.current[`round_${roundNum}`] = true;
         } else if (status === 'late') {
           sendSMS('late', {
             roundNum,
@@ -359,12 +348,12 @@ const EventNight = () => {
             partnerOutfit: partnerData.outfitDescription || '',
             eta: partnerData.eta || null,
           });
-          lastSmsSentRef.current[`round_${roundNum}`] = true; // Mark as sent
+          lastSmsSentRef.current[`round_${roundNum}`] = true;
         }
       }
       if (remaining <= 5 && remaining > 0 && !lastSmsSentRef.current[`roundEnd_${roundNum}`]) {
         sendSMS('roundEnd', { roundNum });
-        lastSmsSentRef.current[`roundEnd_${roundNum}`] = true; // Only send once
+        lastSmsSentRef.current[`roundEnd_${roundNum}`] = true;
       }
     } else {
       setPhase('noShow');
@@ -374,9 +363,8 @@ const EventNight = () => {
       if (nextStart) {
         setTimeLeft(Math.floor((nextStart - now) / 1000));
       } else {
-        // It's the last round. Wait for the timer to end.
-        const roundEnd = getTimestampMillis(starts[idx]) + event.roundDurationSeconds * 1000;
-        setTimeLeft(Math.max(0, Math.floor((roundEnd - now) / 1000)));
+        setPhase('postEvent');
+        navigate(`/event/${eventId}/selections/${attendeeId}`);
       }
     }
   }, [
@@ -387,8 +375,7 @@ const EventNight = () => {
     roundStartTimes,
     icebreakers,
     eventId,
-    phone,
-    attendeeDocId,
+    attendeeId,
     navigate,
     sendSMS,
     timeOffset, 
@@ -399,32 +386,33 @@ const EventNight = () => {
     intervalRef.current = setInterval(updateState, 1000);
     return () => clearInterval(intervalRef.current);
   }, [updateState]);
+
   const saveNote = async (roundNum, note) => {
-    if (!attendeeDocId || !eventId) return;
+    if (!attendeeId || !eventId) return;
     setNoteStatus('Saving...');
     try {
-      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeDocId);
+      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
       const currentNotes = attendee.notes || {};
       currentNotes[`round${roundNum}`] = note;
       await updateDoc(attendeeRef, { notes: currentNotes });
       setAttendee({ ...attendee, notes: currentNotes });
       setNoteStatus('Saved ✓');
-      setTimeout(() => setNoteStatus(''), 2000); // Clear indicator after 2 seconds
+      setTimeout(() => setNoteStatus(''), 2000);
     } catch (err) {
       console.error('Error saving note:', err);
       setNoteStatus('Error saving');
     }
   };
-  //  Mark the current user as arrived (removes the "imLate" screen)
+  
   const markAsArrived = async () => {
-    if (!attendeeDocId || !eventId) return;
+    if (!attendeeId || !eventId) return;
     try {
-      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeDocId);
+      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
       await updateDoc(attendeeRef, {
         checkInStatus: 'onTime',
         arrivedAtEvent: true,
         arrivedAt: new Date(),
-        eta: null, // null to clear the late timer for the partner
+        eta: null, 
       });
       setAttendee({ ...attendee, checkInStatus: 'onTime', arrivedAtEvent: true, eta: null });
       console.log(' Marked as arrived');
@@ -438,7 +426,6 @@ const EventNight = () => {
      handlers are identical to the original.
      ============================================================ */
   const renderContent = () => {
-    // "You're Running Late" screen
     if (phase === 'imLate') {
       return (
         <div className={CX.card + ' p-7 sm:p-9 text-center'}>
@@ -564,18 +551,13 @@ const EventNight = () => {
           <div className={CX.accentBar} />
           <div className="text-center">
             <span className={CX.chip + ' mx-auto'}>☕ Break time</span>
-            
-            {/*Dynamic text based on the last round */}
             <h3 className="mt-4 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#211F20]">
-              {lastRoundWasNoShow 
-                ? "Sorry your date didn't show!" 
-                : "Great round! look for your next partner."}
+              Great round! look for your next partner.
             </h3>
             <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-              {lastRoundWasNoShow 
-                ? "Take a breather, grab a drink, and we'll get you back in for the next round."
-                : `Head to your Round ${nextRoundNum} seat when the timer hits zero.`}
+              Head to your Round {nextRoundNum} seat when the timer hits zero.
             </p>
+
             <div className="my-7">
               <p className={CX.eyebrow + ' mb-2'}>Round {nextRoundNum} starts in</p>
               <div className={CX.timer}>
@@ -765,7 +747,6 @@ const EventNight = () => {
       }
     }
 
-    // ✅ Step 3 – No‑Show screen with countdown
     if (phase === 'noShow') {
       const roundNum = currentRoundIndex + 1;
       const nextRoundNum = roundNum + 1;
@@ -788,10 +769,9 @@ const EventNight = () => {
               Your date for this round hasn&rsquo;t confirmed attendance. We&rsquo;re
               sorry about that.
             </p>
+
             <div className="my-7">
-              <p className={CX.eyebrow + ' mb-2'}>
-                {currentRoundIndex === roundStartTimes.length - 1 ? 'Event ends in' : 'Next round starts in'}
-              </p>
+              <p className={CX.eyebrow + ' mb-2'}>Next round starts in</p>
               <div className={CX.timerMd}>
                 {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
               </div>
@@ -823,7 +803,6 @@ const EventNight = () => {
               </div>
             </div>
           )}
-          {/* No notes field – hidden as per spec */}
         </div>
       );
     }
