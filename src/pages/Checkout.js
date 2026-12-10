@@ -375,14 +375,23 @@ const Checkout = () => {
           {isClaim && <p className={styles.successText}><strong>🎫 You claimed your waitlist spot!</strong></p>}
           <p className={styles.successText}><strong>Venue:</strong> {venue || 'TBD'}</p>
           <p className={styles.successText}><strong>Date:</strong> {formatEventDate()}</p>
+          
           <p className={styles.successText} style={{ marginTop: '20px' }}>
             A confirmation text has been sent to your phone with your dashboard link.
           </p>
+
+          {/* Back to Events Button */}
+          <button
+            onClick={() => navigate('/events')}
+            className={styles.primaryBtn}
+            style={{ marginTop: '24px', width: '100%' }}
+          >
+            Back to Events
+          </button>
         </div>
       </div>
     );
   }
-
   return (
     <div className={styles.container}>
       <div className={styles.card}>

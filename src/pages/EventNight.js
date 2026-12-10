@@ -19,7 +19,7 @@ const canvasStyle = {
 };
 
 const CX = {
-  canvas: 'min-h-screen flex items-center justify-center p-4 sm:p-6',
+  canvas: 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-6',
   card:
     'cpsd-card relative w-full max-w-2xl overflow-hidden rounded-[28px] ' +
     'bg-white border border-[#EAE4D2] ' +
@@ -111,6 +111,37 @@ const EventNight = () => {
   const lastSmsSentRef = useRef({}); 
   const [noteStatus, setNoteStatus] = useState('');
 
+  // 🔥 Sound & Vibration Utilities
+  const playChime = () => {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.5);
+      gain.gain.setValueAtTime(0.5, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.5);
+    } catch (e) { console.log('Audio error', e); }
+  };
+
+  const triggerVibration = () => {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  };
+
+  useEffect(() => {
+    if (['round', 'bye', 'break'].includes(phase)) {
+      playChime();
+      triggerVibration();
+    }
+  }, [phase, currentRoundIndex]);
+
   const getTimestampMillis = (ts) => {
     if (typeof ts === 'number') return ts;
     if (ts && typeof ts.toMillis === 'function') return ts.toMillis();
@@ -163,7 +194,7 @@ const EventNight = () => {
         });
         window.__unsubscribeEventNightEvent = unsubEvent;
 
-        // 🔥 FIX: Direct document fetch
+        // Direct document fetch
         const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
         const attendeeSnap = await getDoc(attendeeRef);
         
@@ -240,14 +271,26 @@ const EventNight = () => {
         setPartner(null);
         return;
       }
-      // Post‑event
+      
+      // Post‑event & 24 hour check
       const lastEnd = getTimestampMillis(starts[starts.length - 1]) + event.roundDurationSeconds * 1000;
       if (now >= lastEnd) {
-        setPhase('postEvent');
-        sendSMS('eventEnd', {});
-        navigate(`/event/${eventId}/selections/${attendeeId}`);
+        if (!lastSmsSentRef.current['eventEnd']) {
+           sendSMS('eventEnd', {});
+           lastSmsSentRef.current['eventEnd'] = true;
+        }
+        
+        const timeSinceEnd = now - lastEnd;
+        const twentyFourHours = 24 * 60 * 60 * 1000;
+        
+        if (timeSinceEnd > twentyFourHours) {
+          setPhase('eventClosed');
+        } else {
+          setPhase('postEvent');
+        }
         return;
       }
+
       // Break (between rounds)
       let nextRoundIdx = -1;
       for (let i = 0; i < starts.length - 1; i++) {
@@ -276,10 +319,13 @@ const EventNight = () => {
         }
         return;
       }
+      
       // Fallback to post‑event
       setPhase('postEvent');
-      sendSMS('eventEnd', {});
-      navigate(`/event/${eventId}/selections/${attendeeId}`);
+      if (!lastSmsSentRef.current['eventEnd']) {
+        sendSMS('eventEnd', {});
+        lastSmsSentRef.current['eventEnd'] = true;
+      }
       return;
     }
 
@@ -316,8 +362,10 @@ const EventNight = () => {
           setTimeLeft(Math.max(0, diff));
         } else {
           setPhase('postEvent');
-          sendSMS('eventEnd', {});
-          navigate(`/event/${eventId}/selections/${attendeeId}`);
+          if (!lastSmsSentRef.current['eventEnd']) {
+            sendSMS('eventEnd', {});
+            lastSmsSentRef.current['eventEnd'] = true;
+          }
         }
         sendSMS('noShow', {
           roundNum,
@@ -364,7 +412,10 @@ const EventNight = () => {
         setTimeLeft(Math.floor((nextStart - now) / 1000));
       } else {
         setPhase('postEvent');
-        navigate(`/event/${eventId}/selections/${attendeeId}`);
+        if (!lastSmsSentRef.current['eventEnd']) {
+          sendSMS('eventEnd', {});
+          lastSmsSentRef.current['eventEnd'] = true;
+        }
       }
     }
   }, [
@@ -807,13 +858,32 @@ const EventNight = () => {
       );
     }
 
+    // 🔥 NEW: Post Event Screen
     if (phase === 'postEvent') {
       return (
         <div className={CX.cardTight + ' p-7 text-center'}>
           <div className={CX.accentBar} />
-          <p className={CX.eyebrow}>Event ended</p>
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#F8FFDF] text-3xl">🎉</div>
+          <h3 className="text-[22px] font-bold text-[#211F20]">The event has ended!</h3>
           <p className="mt-2 text-[15px] text-[#55514C]">
-            Redirecting you to selections…
+            Head to your dashboard to select your top 3 sparks. You have 24 hours!
+          </p>
+          <button onClick={() => navigate(`/event/${eventId}/selections/${attendeeId}`)} className={CX.btnLime + ' mt-6'}>
+            Go to Selections
+          </button>
+        </div>
+      );
+    }
+
+    // 🔥 NEW: 24 Hours Closed Screen
+    if (phase === 'eventClosed') {
+      return (
+        <div className={CX.cardTight + ' p-7 text-center'}>
+          <div className={CX.accentBar} />
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#FDECEF] text-3xl">⏳</div>
+          <h3 className="text-[22px] font-bold text-[#211F20]">Selections are closed</h3>
+          <p className="mt-2 text-[15px] text-[#55514C]">
+            The 24-hour window to make your selections has passed. We hope you had a great night!
           </p>
         </div>
       );
@@ -858,6 +928,11 @@ const EventNight = () => {
     <div className={CX.canvas} style={canvasStyle}>
       <StyleTag />
       {renderContent()}
+      
+      {/* Support Phone Number Footer */}
+      <div className="mt-8 text-center pb-8 text-[13px] text-[#8A8377]">
+        Having issues? Text us at <a href="tel:(404) 507-6868" className="font-bold text-[#211F20] underline">(555) 123-4567</a>
+      </div>
     </div>
   );
 };
