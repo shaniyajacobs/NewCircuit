@@ -225,7 +225,7 @@ const EventSelections = () => {
             </p>
             <button
               onClick={() => {
-                // 🔥 FIX: Use the stored phone number for dashboard routing
+                // Use the stored phone number for dashboard routing
                 if (userPhoneNumber) {
                   localStorage.setItem('guestUid', userPhoneNumber);
                   navigate(`/dashboard/${encodeURIComponent(userPhoneNumber)}`);
@@ -274,7 +274,7 @@ const EventSelections = () => {
                 <div className="mx-auto mt-5 mb-6 h-[3px] w-12 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ffd24a]" />
 
                 <p className="mx-auto mb-0 max-w-md text-[14.5px] leading-relaxed text-[#4a4540]">
-                  Pick up to 3 people you'd like to see again. If they pick you too, we'll connect you tomorrow.
+                  Pick up to 3 connections you would like to get to know better. If your selection is mutual, it's a spark!
                 </p>
               </div>
 
@@ -358,7 +358,7 @@ const EventSelections = () => {
                       {/* Info */}
                       <div className="min-w-0 flex-1">
                         <p className="m-0 text-[15.5px] font-extrabold leading-tight text-[#1c1917]">
-                          {name}
+                          {attendee.firstName || attendee.userName?.split(' ')[0]} {attendee.lastName ? `${attendee.lastName.charAt(0)}.` : ''}
                         </p>
                         <p className="m-0 mt-1.5 text-[13.5px] leading-snug text-[#4a4540]">
                           {outfit}
@@ -417,7 +417,7 @@ const EventSelections = () => {
 
               {/* Footer note */}
               <p className="mt-6 text-center text-[12.5px] leading-relaxed text-[#7a736b]">
-                Matches are revealed the next day. Only mutual sparks get shared.
+                Sparks are revealed 24 hours after the event and message access will unlock.
               </p>
             </div>
           </div>

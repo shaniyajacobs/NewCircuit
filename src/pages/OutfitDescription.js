@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
@@ -32,6 +32,9 @@ const OutfitDescription = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  
+  // 🔥 FIX: Prevent the useEffect from re-running and overwriting typing
+  const hasFetched = useRef(false);
 
   useEffect(() => {
     if (!attendeeId || !eventId) {
@@ -39,6 +42,10 @@ const OutfitDescription = () => {
       setLoading(false);
       return;
     }
+
+    // 🔥 FIX: Only run this on the very first load
+    if (hasFetched.current) return;
+    hasFetched.current = true;
 
     const findAttendee = async () => {
       try {
@@ -155,7 +162,6 @@ const OutfitDescription = () => {
     );
   }
 
-  const remaining = 100 - outfit.length;
   const progress = Math.min(100, (outfit.length / 100) * 100);
   const nearLimit = outfit.length >= 85;
   const atLimit = outfit.length >= 100;

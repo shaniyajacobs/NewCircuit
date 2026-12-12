@@ -135,12 +135,13 @@ const EventNight = () => {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   };
 
+  // 🔥 Only play sound/vibration at the very end of the event
   useEffect(() => {
-    if (['round', 'bye', 'break'].includes(phase)) {
+    if (phase === 'postEvent') {
       playChime();
       triggerVibration();
     }
-  }, [phase, currentRoundIndex]);
+  }, [phase]);
 
   const getTimestampMillis = (ts) => {
     if (typeof ts === 'number') return ts;
@@ -486,15 +487,15 @@ const EventNight = () => {
           </div>
           <p className={CX.eyebrow + ' mb-1'}>You&rsquo;re running late</p>
           <h3 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20]">
-            Your first date is waiting
+            Your first connection is waiting
           </h3>
           <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
             Tap the button below the moment you arrive at the venue — we&rsquo;ll
-            slot you straight into the next round.
+            slot you straight into the next connection.
           </p>
 
           <div className="my-7">
-            <p className={CX.eyebrow + ' mb-2'}>Next round begins in</p>
+            <p className={CX.eyebrow + ' mb-2'}>Next connection begins in</p>
             <div className={CX.timer + ' text-[#B8730A]'}>
               {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
             </div>
@@ -517,11 +518,11 @@ const EventNight = () => {
               {event?.city} Speed Dating
             </h2>
             <p className="mx-auto mt-2 max-w-md text-[14px] text-[#8A8377]">
-              Settle in, grab a drink, and get ready — your first round is about to start.
+              Settle in, grab a drink, and get ready — your first connection is about to start.
             </p>
 
             <div className="mt-7">
-              <p className={CX.eyebrow + ' mb-2'}>Round 1 begins in</p>
+              <p className={CX.eyebrow + ' mb-2'}>Connection 1 begins in</p>
               <div className={CX.timer}>
                 {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
               </div>
@@ -534,7 +535,7 @@ const EventNight = () => {
                 Your night at a glance
               </h3>
               <span className={CX.chip}>
-                {Object.keys(roundAssignments).length} rounds
+                {Object.keys(roundAssignments).length} connections
               </span>
             </div>
 
@@ -551,11 +552,11 @@ const EventNight = () => {
                       className="flex items-center gap-3 rounded-2xl border border-[#EAE4D2] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(33,31,32,0.04)]"
                     >
                       <span className="inline-flex h-9 min-w-[3.25rem] items-center justify-center rounded-xl bg-[#211F20] px-3 text-[12.5px] font-bold text-[#E2FF65]">
-                        R{num}
+                        C{num}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[14.5px] font-semibold text-[#211F20]">
-                          {p ? `${p.firstName} ${p.lastName?.charAt(0)}.` : 'TBD'}
+                          {p ? `${p.firstName} ${p.lastName ? p.lastName.charAt(0) + '.' : ''}` : 'TBD'}
                         </p>
                         <p className="truncate text-[12.5px] text-[#8A8377]">
                           {p?.outfitDescription || 'Outfit to be confirmed'}
@@ -577,16 +578,16 @@ const EventNight = () => {
           <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF7E0] text-3xl shadow-[0_6px_16px_-6px_rgba(255,193,7,0.5)]">
             ☕
           </div>
-          <p className={CX.eyebrow + ' mb-1'}>Round {roundNum}</p>
+          <p className={CX.eyebrow + ' mb-1'}>Connection {roundNum}</p>
           <h3 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20]">
             Take a breather!
           </h3>
           <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-            You don't have a match for this round. Grab a drink, relax, and get ready for your next date.
+            You don't have a match for this connection. Grab a drink, relax, and get ready for your next date.
           </p>
 
           <div className="my-7">
-            <p className={CX.eyebrow + ' mb-2'}>Next round begins in</p>
+            <p className={CX.eyebrow + ' mb-2'}>Next connection begins in</p>
             <div className={CX.timer + ' text-[#B8730A]'}>
               {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
             </div>
@@ -603,14 +604,14 @@ const EventNight = () => {
           <div className="text-center">
             <span className={CX.chip + ' mx-auto'}>☕ Break time</span>
             <h3 className="mt-4 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#211F20]">
-              Great round! look for your next partner.
+              Connection Complete!
             </h3>
             <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-              Head to your Round {nextRoundNum} seat when the timer hits zero.
+              Take a moment to decompress. Look for your next connection when the timer hits zero.
             </p>
 
             <div className="my-7">
-              <p className={CX.eyebrow + ' mb-2'}>Round {nextRoundNum} starts in</p>
+              <p className={CX.eyebrow + ' mb-2'}>Meet Connection {nextRoundNum} in</p>
               <div className={CX.timer}>
                 {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
               </div>
@@ -619,14 +620,14 @@ const EventNight = () => {
 
           {nextPartner && (
             <div className="rounded-3xl border border-[#EAE4D2] bg-[#FBF8EE] p-5 sm:p-6">
-              <p className={CX.eyebrow + ' mb-3'}>Up next · Round {nextRoundNum}</p>
+              <p className={CX.eyebrow + ' mb-3'}>Up next · Connection {nextRoundNum}</p>
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#E2FF65] text-[18px] font-extrabold text-[#2A3606] shadow-[0_6px_16px_-6px_rgba(184,217,54,0.6)]">
                   {(nextPartner.firstName || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-bold text-[#211F20]">
-                    {nextPartner.firstName} {nextPartner.lastName?.charAt(0)}.
+                    {nextPartner.firstName} {nextPartner.lastName ? `${nextPartner.lastName.charAt(0)}.` : ''}
                   </p>
                   <p className="mt-1 text-[13.5px] leading-relaxed text-[#55514C]">
                     {nextPartner.outfitDescription || 'No outfit description'}
@@ -654,7 +655,7 @@ const EventNight = () => {
           <div className={CX.cardTight + ' p-7 text-center'}>
             <div className={CX.accentBar} />
             <div className="mx-auto mb-4 h-10 w-10 rounded-full border-[3px] border-[#EAE4D2] border-t-[#B8D936] animate-spin" />
-            <p className={CX.eyebrow}>Finding your partner…</p>
+            <p className={CX.eyebrow}>Finding your connection…</p>
           </div>
         );
       }
@@ -668,7 +669,7 @@ const EventNight = () => {
 
             <div className="text-center">
               <span className={CX.chip + ' mx-auto'}>
-                Round {roundNum} of {roundStartTimes.length}
+                Connection {roundNum} of {roundStartTimes.length}
               </span>
               <p className={CX.eyebrow + ' mt-4 mb-2'}>Time remaining</p>
               <div className={CX.timer}>
@@ -688,7 +689,7 @@ const EventNight = () => {
                 <p className={CX.eyebrow + ' mb-1'}>Your date</p>
                 <p className="text-[19px] sm:text-[21px] font-extrabold leading-tight tracking-[-0.01em] text-[#211F20]">
                   {partnerData.firstName || partnerData.userName || partnerData.displayName || 'Unknown'}{' '}
-                  {partnerData.lastName?.charAt(0) || ''}.
+                  {partnerData.lastName ? `${partnerData.lastName.charAt(0)}.` : ''}
                 </p>
                 <p className="mt-2 text-[13.5px] leading-relaxed text-[#55514C]">
                   <span className="font-semibold text-[#211F20]">Wearing: </span>
@@ -712,12 +713,10 @@ const EventNight = () => {
                   </span>
                 )}
               </div>
-              <textarea
-                placeholder="Add a note about this date… (Auto-saves)"
-                className={CX.textarea}
-                rows="3"
-                value={attendee?.notes?.[`round${roundNum}`] || ''}
-                onChange={(e) => saveNote(roundNum, e.target.value)}
+              <SmoothNoteInput 
+                roundNum={roundNum} 
+                initialValue={attendee?.notes?.[`round${roundNum}`]} 
+                onSave={saveNote} 
               />
             </div>
           </div>
@@ -728,7 +727,7 @@ const EventNight = () => {
             <div className={CX.accentBar} />
             <div className="text-center">
               <span className={CX.chip + ' mx-auto'}>
-                Round {roundNum} of {roundStartTimes.length}
+                Connection {roundNum} of {roundStartTimes.length}
               </span>
               <div className="mt-5 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF7E0] text-3xl">
                 🚶
@@ -761,7 +760,7 @@ const EventNight = () => {
                 <p className={CX.eyebrow + ' mb-1'}>Your date</p>
                 <p className="text-[18px] font-extrabold leading-tight text-[#211F20]">
                   {partnerData.firstName || partnerData.userName || partnerData.displayName || 'Unknown'}{' '}
-                  {partnerData.lastName?.charAt(0) || ''}.
+                  {partnerData.lastName ? `${partnerData.lastName.charAt(0)}.` : ''}
                 </p>
                 <p className="mt-2 text-[13.5px] leading-relaxed text-[#55514C]">
                   <span className="font-semibold text-[#211F20]">Wearing: </span>
@@ -778,12 +777,10 @@ const EventNight = () => {
                   </span>
                 )}
               </div>
-              <textarea
-                placeholder="Add a note about this date… (Auto-saves)"
-                className={CX.textarea}
-                rows="3"
-                value={attendee?.notes?.[`round${roundNum}`] || ''}
-                onChange={(e) => saveNote(roundNum, e.target.value)}
+              <SmoothNoteInput 
+                roundNum={roundNum} 
+                initialValue={attendee?.notes?.[`round${roundNum}`]} 
+                onSave={saveNote} 
               />
             </div>
           </div>
@@ -804,25 +801,24 @@ const EventNight = () => {
       const nextPartnerId = roundAssignments[`round${nextRoundNum}`];
       const nextPartner = nextPartnerId ? allAttendees[nextPartnerId] : null;
       const nextStart = roundStartTimes[currentRoundIndex + 1] || null;
+      
+      const partnerName = partner ? `${partner.firstName} ${partner.lastName ? `${partner.lastName.charAt(0)}.` : ''}` : 'Your connection';
 
       return (
         <div className={CX.card + ' p-7 sm:p-9'}>
           <div className={CX.accentBar} />
           <div className="text-center">
-            <span className={CX.chip + ' mx-auto'}>Round {roundNum}</span>
-            <div className="mt-5 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#FDECEF] text-3xl">
-              💔
-            </div>
-            <h3 className="mt-3 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#C7385A]">
-              No-show this round
+            <span className={CX.chip + ' mx-auto'}>Connection {roundNum} of {roundStartTimes.length}</span>
+            
+            <h3 className="mt-5 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#C7385A]">
+              No-show this connection
             </h3>
             <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-              Your date for this round hasn&rsquo;t confirmed attendance. We&rsquo;re
-              sorry about that.
+              Unfortunately <strong className="text-[#211F20]">{partnerName}</strong> hasn’t confirmed attendance. We apologize for the inconvenience. Feel free to take a breather or explore the venue before your next connection.
             </p>
 
             <div className="my-7">
-              <p className={CX.eyebrow + ' mb-2'}>Next round starts in</p>
+              <p className={CX.eyebrow + ' mb-2'}>Next connection starts in</p>
               <div className={CX.timerMd}>
                 {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
               </div>
@@ -831,7 +827,7 @@ const EventNight = () => {
 
           {nextPartner && (
             <div className="rounded-3xl border border-[#EAE4D2] bg-[#FBF8EE] p-5 sm:p-6">
-              <p className={CX.eyebrow + ' mb-3'}>Up next · Round {nextRoundNum}</p>
+              <p className={CX.eyebrow + ' mb-3'}>Up next · Connection {nextRoundNum}</p>
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#E2FF65] text-[18px] font-extrabold text-[#2A3606]">
                   {(nextPartner.firstName || nextPartner.userName || nextPartner.displayName || '?')
@@ -841,7 +837,7 @@ const EventNight = () => {
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-bold text-[#211F20]">
                     {nextPartner.firstName || nextPartner.userName || nextPartner.displayName || 'Unknown'}{' '}
-                    {nextPartner.lastName?.charAt(0) || ''}.
+                    {nextPartner.lastName ? `${nextPartner.lastName.charAt(0)}.` : ''}
                   </p>
                   <p className="mt-1 text-[13.5px] leading-relaxed text-[#55514C]">
                     {nextPartner.outfitDescription || 'No outfit description'}
@@ -858,7 +854,7 @@ const EventNight = () => {
       );
     }
 
-    // 🔥 NEW: Post Event Screen
+    // Post Event Screen
     if (phase === 'postEvent') {
       return (
         <div className={CX.cardTight + ' p-7 text-center'}>
@@ -875,7 +871,7 @@ const EventNight = () => {
       );
     }
 
-    // 🔥 NEW: 24 Hours Closed Screen
+    // 24 Hours Closed Screen
     if (phase === 'eventClosed') {
       return (
         <div className={CX.cardTight + ' p-7 text-center'}>
@@ -931,9 +927,34 @@ const EventNight = () => {
       
       {/* Support Phone Number Footer */}
       <div className="mt-8 text-center pb-8 text-[13px] text-[#8A8377]">
-        Having issues? Text us at <a href="tel:(404) 507-6868" className="font-bold text-[#211F20] underline">(555) 123-4567</a>
+        Having issues? Text us at <a href="tel:+14045076868" className="font-bold text-[#211F20] underline">(404) 507-6868</a>
       </div>
     </div>
+  );
+};
+
+// 🔥 Custom Notes Component to fix typing lag
+const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
+  const [text, setText] = useState(initialValue || '');
+
+  // Update local state if the round changes
+  useEffect(() => {
+    setText(initialValue || '');
+  }, [roundNum, initialValue]);
+
+  const handleChange = (e) => {
+    setText(e.target.value);
+    onSave(roundNum, e.target.value);
+  };
+
+  return (
+    <textarea
+      placeholder="Add a note about this connection… (Auto-saves)"
+      className={CX.textarea}
+      rows="3"
+      value={text}
+      onChange={handleChange}
+    />
   );
 };
 

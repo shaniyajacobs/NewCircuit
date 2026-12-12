@@ -1,23 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
-import { doc, getDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs } from 'firebase/firestore';
 
 const CheckIn = () => {
-  const { eventId, attendeeId } = useParams();
+  const { eventId, phone, attendeeId } = useParams();
   const navigate = useNavigate();
+  const phoneNumber = phone || attendeeId;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [event, setEvent] = useState(null);
   const [attendee, setAttendee] = useState(null);
+  const [attendeeDocId, setAttendeeDocId] = useState(null);
   const [showEtaInput, setShowEtaInput] = useState(false);
-  const [etaMinutes, setEtaMinutes] = useState(5);
+  
+  // 🔥 FIX: Changed from minutes to a specific time string (e.g., "19:15")
+  const [etaTime, setEtaTime] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!eventId || !attendeeId) {
-      setError('Missing event or attendee information.');
+    if (!eventId || !phoneNumber) {
+      setError('Missing event or phone information.');
       setLoading(false);
       return;
     }
@@ -29,17 +33,38 @@ const CheckIn = () => {
         if (!eventSnap.exists()) throw new Error('Event not found');
         setEvent(eventSnap.data());
 
-        // 🔥 FIX: Direct document fetch
-        const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
-        const attendeeSnap = await getDoc(attendeeRef);
+        // Fetch attendee directly by document ID (or fallback to phone search)
+        let docIdToUse = attendeeId;
+        let attendeeData = null;
 
-        if (!attendeeSnap.exists()) {
+        if (attendeeId) {
+           const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+           const attendeeSnap = await getDoc(attendeeRef);
+           if (attendeeSnap.exists()) {
+             docIdToUse = attendeeSnap.id;
+             attendeeData = attendeeSnap.data();
+           }
+        }
+
+        if (!attendeeData) {
+          // Fallback to phone lookup if the ID wasn't in the URL
+          const attendeesRef = collection(db, 'events', eventId, 'signedUpUsers');
+          const q = query(attendeesRef, where('phoneNumber', '==', phoneNumber));
+          const querySnapshot = await getDocs(q);
+          if (!querySnapshot.empty) {
+            docIdToUse = querySnapshot.docs[0].id;
+            attendeeData = querySnapshot.docs[0].data();
+          }
+        }
+
+        if (!attendeeData) {
           setError('Attendee not found. Please make sure you registered for this event.');
           setLoading(false);
           return;
         }
 
-        setAttendee(attendeeSnap.data());
+        setAttendeeDocId(docIdToUse);
+        setAttendee(attendeeData);
         setLoading(false);
       } catch (err) {
         setError(err.message);
@@ -47,28 +72,43 @@ const CheckIn = () => {
       }
     };
     fetchData();
-  }, [eventId, attendeeId]);
+  }, [eventId, phoneNumber, attendeeId]);
 
   const handleCheckIn = async (status) => {
-    if (!attendeeId) {
+    if (!attendeeDocId) {
       setError('Attendee not found. Please refresh and try again.');
+      return;
+    }
+
+    // 🔥 FIX: Ensure they picked a time if they are running late
+    if (status === 'late' && !etaTime) {
+      setError('Please select the time you will arrive.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
+      const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeDocId);
       const updateData = { checkInStatus: status };
 
       if (status === 'late') {
-        const etaTimestamp = Timestamp.fromDate(new Date(Date.now() + etaMinutes * 60 * 1000));
-        updateData.eta = etaTimestamp;
+        // 🔥 FIX: Combine today's date with the selected time
+        const [hours, minutes] = etaTime.split(':').map(Number);
+        const etaDate = new Date();
+        etaDate.setHours(hours, minutes, 0, 0);
+        
+        // If the selected time is earlier than now, it means they mean a time tomorrow (rare, but possible)
+        if (etaDate.getTime() < Date.now()) {
+          etaDate.setDate(etaDate.getDate() + 1); 
+        }
+
+        updateData.eta = Timestamp.fromDate(etaDate);
       } else {
         updateData.eta = null;
       }
 
       await updateDoc(attendeeRef, updateData);
-      navigate(`/event/${eventId}/lobby/${attendeeId}`);
+      navigate(`/event/${eventId}/lobby/${attendeeDocId}`);
     } catch (err) {
       setError('Failed to check in. Please try again.');
       console.error(err);
@@ -108,14 +148,13 @@ const CheckIn = () => {
 
           {showEtaInput && (
             <div className="mt-4 pt-4 border-t border-gray-200">
-              <label className="block text-sm font-medium text-gray-700">ETA (minutes)</label>
+              {/* 🔥 FIX: Changed label and input type */}
+              <label className="block text-sm font-medium text-gray-700">ETA (Time)</label>
               <div className="flex items-center gap-3 mt-1">
                 <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={etaMinutes}
-                  onChange={(e) => setEtaMinutes(parseInt(e.target.value) || 5)}
+                  type="time"
+                  value={etaTime}
+                  onChange={(e) => setEtaTime(e.target.value)}
                   className="flex-1 border border-gray-300 rounded-lg px-4 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <button
