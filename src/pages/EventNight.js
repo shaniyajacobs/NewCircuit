@@ -99,17 +99,27 @@ const formatName = (data) => {
   }
   return data.displayName || 'Unknown';
 };
-
 const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
   const [text, setText] = useState(initialValue || '');
+  const [isTyping, setIsTyping] = useState(false);
 
+  // Only update from parent if we aren't actively typing
   useEffect(() => {
-    setText(initialValue || '');
-  }, [roundNum, initialValue]);
+    if (!isTyping) {
+      setText(initialValue || '');
+    }
+  }, [roundNum, initialValue, isTyping]);
 
   const handleChange = (e) => {
+    setIsTyping(true);
     setText(e.target.value);
-    onSave(roundNum, e.target.value);
+    
+    // Wait 1 second after typing stops before saving to Firestore
+    if (window.noteTimeout) clearTimeout(window.noteTimeout);
+    window.noteTimeout = setTimeout(() => {
+      onSave(roundNum, e.target.value);
+      setIsTyping(false);
+    }, 1000); 
   };
 
   return (
@@ -119,6 +129,7 @@ const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
       rows="3"
       value={text}
       onChange={handleChange}
+      onBlur={() => setIsTyping(false)}
     />
   );
 };
@@ -173,12 +184,13 @@ const EventNight = () => {
   };
 
   useEffect(() => {
-    if (phase === 'postEvent') {
+    // Play sound when a round ends (breaks, no-shows, or the event is over)
+    if (['break', 'noShow', 'postEvent'].includes(phase)) {
       playChime();
       triggerVibration();
     }
-  }, [phase]);
-
+  }, [phase, currentRoundIndex]);
+  
   const getTimestampMillis = (ts) => {
     if (typeof ts === 'number') return ts;
     if (ts && typeof ts.toMillis === 'function') return ts.toMillis();

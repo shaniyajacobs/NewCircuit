@@ -1,29 +1,31 @@
 /**
- * Formats a user's name to "full first name, last initial" format
- * @param {Object} userData - User data object containing firstName and lastName
- * @param {string} userData.firstName - User's first name
- * @param {string} userData.lastName - User's last name
- * @param {string} userData.displayName - Fallback display name
- * @returns {string} Formatted name in "FirstName L" format
+ * Formats a user's name to "First name L." format (with a period!)
  */
 export const formatUserName = (userData) => {
   if (!userData) return 'Unknown';
   
-  const { firstName, lastName, displayName } = userData;
+  const { firstName, lastName, userName, displayName } = userData;
   
-  // If we have firstName, use the "full first name, last initial" format
+  // 1. If we have firstName, use the "full first name, last initial + period" format
   if (firstName) {
     if (lastName && lastName.trim()) {
-      // Get the first character of the last name and capitalize it
       const lastInitial = lastName.trim().charAt(0).toUpperCase();
-      return `${firstName} ${lastInitial}`;
+      return `${firstName} ${lastInitial}.`; // 🔥 ADDED PERIOD HERE
     } else {
-      // Only first name available
       return firstName;
     }
   }
   
-  // Fallback to displayName if no firstName
+  // 2. Fallback: If we have a userName like "Kaolas Kaolas", split it
+  if (userName) {
+    const parts = userName.trim().split(' ');
+    if (parts.length > 1) {
+      return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`; // 🔥 ADDED SPLIT & PERIOD
+    }
+    return userName;
+  }
+
+  // 3. Fallback to displayName
   if (displayName) {
     return displayName;
   }
@@ -33,11 +35,6 @@ export const formatUserName = (userData) => {
 
 /**
  * Formats a user's full name (for admin/backoffice use)
- * @param {Object} userData - User data object containing firstName and lastName
- * @param {string} userData.firstName - User's first name
- * @param {string} userData.lastName - User's last name
- * @param {string} userData.displayName - Fallback display name
- * @returns {string} Full name or fallback
  */
 export const formatFullName = (userData) => {
   if (!userData) return 'Unknown';
@@ -53,4 +50,4 @@ export const formatFullName = (userData) => {
   }
   
   return 'Unknown';
-}; 
+};

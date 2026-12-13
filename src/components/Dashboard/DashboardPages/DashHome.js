@@ -1250,14 +1250,28 @@ const DashHome = () => {
 
   // Filter cancelled events + only upcoming events
   const upcomingEvents = useMemo(() => {
+    const nowMillis = Date.now(); // Get current exact time
+
     const filtered = allEvents.filter(event => {
       const isSigned = signedUpEventIds.has(event.firestoreID);
       const wasCancelled = cancelledEventIds.has(event.firestoreID);
-      const isUpcoming = isEventUpcoming(event, userProfile?.location);
+      
+      let isUpcoming = true;
+      
+      // If the event has an endTime and it's in the past, hide it immediately
+      if (event.endTime) {
+        const endMillis = event.endTime.toMillis ? event.endTime.toMillis() : Number(event.endTime);
+        isUpcoming = endMillis > nowMillis;
+      } else if (event.startTime) {
+        // Fallback: If no endTime, assume it ends 2 hours after start
+        const startMillis = event.startTime.toMillis ? event.startTime.toMillis() : Number(event.startTime);
+        isUpcoming = (startMillis + (2 * 60 * 60 * 1000)) > nowMillis;
+      }
+
       return isSigned && !wasCancelled && isUpcoming;
     });
     return sortEventsByDate(filtered);
-  }, [allEvents, signedUpEventIds, cancelledEventIds, userProfile?.location]);
+  }, [allEvents, signedUpEventIds, cancelledEventIds]);
 
   const upcomingSignupEvents = useMemo(() => {
     const filtered = allEvents.filter(event => {
