@@ -377,14 +377,26 @@ const Checkout = () => {
           <p className={styles.successText}><strong>Date:</strong> {formatEventDate()}</p>
           
           <p className={styles.successText} style={{ marginTop: '20px' }}>
-            A confirmation text has been sent to your phone with your dashboard link.
+            A confirmation text has been sent to your phone with your event details.
           </p>
 
-          {/* Back to Events Button */}
+          {/*Back to Events Button (iPhone Safe) */}
           <button
             onClick={() => navigate('/events')}
-            className={styles.primaryBtn}
-            style={{ marginTop: '24px', width: '100%' }}
+            style={{
+              display: 'block',
+              width: '100%',
+              marginTop: '24px',
+              padding: '16px',
+              backgroundColor: '#0043F1',
+              color: '#FFFFFF',
+              borderRadius: '8px',
+              fontWeight: 'bold',
+              fontSize: '16px',
+              border: 'none',
+              cursor: 'pointer',
+              textAlign: 'center'
+            }}
           >
             Back to Events
           </button>

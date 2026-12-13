@@ -85,6 +85,44 @@ const StyleTag = () => (
   `}</style>
 );
 
+const formatName = (data) => {
+  if (!data) return 'Unknown';
+  if (data.firstName) {
+    return `${data.firstName} ${data.lastName ? data.lastName.charAt(0) + '.' : ''}`;
+  }
+  if (data.userName) {
+    const parts = data.userName.split(' ');
+    if (parts.length > 1) {
+      return `${parts[0]} ${parts[1].charAt(0)}.`;
+    }
+    return data.userName;
+  }
+  return data.displayName || 'Unknown';
+};
+
+const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
+  const [text, setText] = useState(initialValue || '');
+
+  useEffect(() => {
+    setText(initialValue || '');
+  }, [roundNum, initialValue]);
+
+  const handleChange = (e) => {
+    setText(e.target.value);
+    onSave(roundNum, e.target.value);
+  };
+
+  return (
+    <textarea
+      placeholder="Add a note about this connection… (Auto-saves)"
+      className={CX.textarea}
+      rows="3"
+      value={text}
+      onChange={handleChange}
+    />
+  );
+};
+
 /* ============================================================
    Component — all original logic is preserved below.
    ============================================================ */
@@ -111,7 +149,6 @@ const EventNight = () => {
   const lastSmsSentRef = useRef({}); 
   const [noteStatus, setNoteStatus] = useState('');
 
-  // 🔥 Sound & Vibration Utilities
   const playChime = () => {
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -135,7 +172,6 @@ const EventNight = () => {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   };
 
-  // 🔥 Only play sound/vibration at the very end of the event
   useEffect(() => {
     if (phase === 'postEvent') {
       playChime();
@@ -149,7 +185,6 @@ const EventNight = () => {
     return 0;
   };
 
-  // Sync with Server Time
   useEffect(() => {
     const fetchTime = async () => {
       try {
@@ -163,7 +198,6 @@ const EventNight = () => {
     fetchTime();
   }, []);
 
-  // SMS sender
   const sendSMS = useCallback(async (type, data) => {
     if (!attendeeId) return;
     try {
@@ -195,7 +229,6 @@ const EventNight = () => {
         });
         window.__unsubscribeEventNightEvent = unsubEvent;
 
-        // Direct document fetch
         const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
         const attendeeSnap = await getDoc(attendeeRef);
         
@@ -262,7 +295,6 @@ const EventNight = () => {
       }
     }
 
-    // Pre‑round
     if (idx === -1) {
       const firstStart = getTimestampMillis(starts[0]);
       if (now < firstStart) {
@@ -273,7 +305,6 @@ const EventNight = () => {
         return;
       }
       
-      // Post‑event & 24 hour check
       const lastEnd = getTimestampMillis(starts[starts.length - 1]) + event.roundDurationSeconds * 1000;
       if (now >= lastEnd) {
         if (!lastSmsSentRef.current['eventEnd']) {
@@ -292,7 +323,6 @@ const EventNight = () => {
         return;
       }
 
-      // Break (between rounds)
       let nextRoundIdx = -1;
       for (let i = 0; i < starts.length - 1; i++) {
         const roundEnd = getTimestampMillis(starts[i]) + event.roundDurationSeconds * 1000;
@@ -314,14 +344,13 @@ const EventNight = () => {
         if (nextPartner) {
           sendSMS('nextRound', {
             roundNum: nextRoundIdx + 1,
-            partnerName: nextPartner.firstName,
+            partnerName: formatName(nextPartner),
             partnerOutfit: nextPartner.outfitDescription || '',
           });
         }
         return;
       }
       
-      // Fallback to post‑event
       setPhase('postEvent');
       if (!lastSmsSentRef.current['eventEnd']) {
         sendSMS('eventEnd', {});
@@ -330,7 +359,6 @@ const EventNight = () => {
       return;
     }
 
-    // In a round
     const roundNum = idx + 1;
     const roundKey = `round${roundNum}`;
     const partnerId = roundAssignments[roundKey];
@@ -370,12 +398,11 @@ const EventNight = () => {
         }
         sendSMS('noShow', {
           roundNum,
-          partnerName: partnerData.firstName,
+          partnerName: formatName(partnerData),
         });
         return;
       }
 
-      // Normal round (onTime or late)
       setPhase('round');
       const roundEnd = getTimestampMillis(starts[idx]) + event.roundDurationSeconds * 1000;
       const remaining = Math.floor((roundEnd - now) / 1000);
@@ -385,7 +412,7 @@ const EventNight = () => {
         if (status === 'onTime') {
           sendSMS('roundStart', {
             roundNum,
-            partnerName: partnerData.firstName,
+            partnerName: formatName(partnerData),
             partnerOutfit: partnerData.outfitDescription || '',
             icebreaker: icebreakers[idx] || '',
           });
@@ -393,7 +420,7 @@ const EventNight = () => {
         } else if (status === 'late') {
           sendSMS('late', {
             roundNum,
-            partnerName: partnerData.firstName,
+            partnerName: formatName(partnerData),
             partnerOutfit: partnerData.outfitDescription || '',
             eta: partnerData.eta || null,
           });
@@ -403,20 +430,6 @@ const EventNight = () => {
       if (remaining <= 5 && remaining > 0 && !lastSmsSentRef.current[`roundEnd_${roundNum}`]) {
         sendSMS('roundEnd', { roundNum });
         lastSmsSentRef.current[`roundEnd_${roundNum}`] = true;
-      }
-    } else {
-      setPhase('noShow');
-      setPartnerStatus('noShow');
-      setPartnerEta(null);
-      const nextStart = getTimestampMillis(starts[idx + 1]);
-      if (nextStart) {
-        setTimeLeft(Math.floor((nextStart - now) / 1000));
-      } else {
-        setPhase('postEvent');
-        if (!lastSmsSentRef.current['eventEnd']) {
-          sendSMS('eventEnd', {});
-          lastSmsSentRef.current['eventEnd'] = true;
-        }
       }
     }
   }, [
@@ -467,16 +480,11 @@ const EventNight = () => {
         eta: null, 
       });
       setAttendee({ ...attendee, checkInStatus: 'onTime', arrivedAtEvent: true, eta: null });
-      console.log(' Marked as arrived');
     } catch (err) {
       console.error('Failed to mark as arrived:', err);
     }
   };
 
-  /* ============================================================
-     RENDER — styling only. All branches, conditions, values and
-     handlers are identical to the original.
-     ============================================================ */
   const renderContent = () => {
     if (phase === 'imLate') {
       return (
@@ -556,7 +564,7 @@ const EventNight = () => {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[14.5px] font-semibold text-[#211F20]">
-                          {p ? `${p.firstName} ${p.lastName ? p.lastName.charAt(0) + '.' : ''}` : 'TBD'}
+                          {p ? formatName(p) : 'TBD'}
                         </p>
                         <p className="truncate text-[12.5px] text-[#8A8377]">
                           {p?.outfitDescription || 'Outfit to be confirmed'}
@@ -570,6 +578,7 @@ const EventNight = () => {
         </div>
       );
     }
+    
     if (phase === 'bye') {
       const roundNum = currentRoundIndex + 1;
       return (
@@ -595,6 +604,7 @@ const EventNight = () => {
         </div>
       );
     }
+    
     if (phase === 'break') {
       const nextRoundNum = currentRoundIndex + 1;
       const nextPartner = partner;
@@ -623,11 +633,11 @@ const EventNight = () => {
               <p className={CX.eyebrow + ' mb-3'}>Up next · Connection {nextRoundNum}</p>
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#E2FF65] text-[18px] font-extrabold text-[#2A3606] shadow-[0_6px_16px_-6px_rgba(184,217,54,0.6)]">
-                  {(nextPartner.firstName || '?').charAt(0).toUpperCase()}
+                  {(formatName(nextPartner) || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-bold text-[#211F20]">
-                    {nextPartner.firstName} {nextPartner.lastName ? `${nextPartner.lastName.charAt(0)}.` : ''}
+                    {formatName(nextPartner)}
                   </p>
                   <p className="mt-1 text-[13.5px] leading-relaxed text-[#55514C]">
                     {nextPartner.outfitDescription || 'No outfit description'}
@@ -681,15 +691,12 @@ const EventNight = () => {
 
             <div className="flex items-start gap-4">
               <div className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#211F20] text-[20px] font-extrabold text-[#E2FF65] shadow-[0_8px_20px_-8px_rgba(33,31,32,0.6)]">
-                {(partnerData.firstName || partnerData.userName || partnerData.displayName || '?')
-                  .charAt(0)
-                  .toUpperCase()}
+                {(formatName(partnerData) || '?').charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
                 <p className={CX.eyebrow + ' mb-1'}>Your date</p>
                 <p className="text-[19px] sm:text-[21px] font-extrabold leading-tight tracking-[-0.01em] text-[#211F20]">
-                  {partnerData.firstName || partnerData.userName || partnerData.displayName || 'Unknown'}{' '}
-                  {partnerData.lastName ? `${partnerData.lastName.charAt(0)}.` : ''}
+                  {formatName(partnerData)}
                 </p>
                 <p className="mt-2 text-[13.5px] leading-relaxed text-[#55514C]">
                   <span className="font-semibold text-[#211F20]">Wearing: </span>
@@ -736,7 +743,7 @@ const EventNight = () => {
                 Late arrival
               </h3>
               <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-                <span className="font-semibold text-[#211F20]">{partnerData.firstName}</span> is on
+                <span className="font-semibold text-[#211F20]">{formatName(partnerData)}</span> is on
                 their way — ETA {partnerEta ? format(partnerEta.toDate(), 'h:mm a') : 'soon'}.
                 Sit tight, your date will be here shortly.
               </p>
@@ -752,15 +759,12 @@ const EventNight = () => {
 
             <div className="flex items-start gap-4">
               <div className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-[#FFF7E0] text-[20px] font-extrabold text-[#B8730A]">
-                {(partnerData.firstName || partnerData.userName || partnerData.displayName || '?')
-                  .charAt(0)
-                  .toUpperCase()}
+                {(formatName(partnerData) || '?').charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
                 <p className={CX.eyebrow + ' mb-1'}>Your date</p>
                 <p className="text-[18px] font-extrabold leading-tight text-[#211F20]">
-                  {partnerData.firstName || partnerData.userName || partnerData.displayName || 'Unknown'}{' '}
-                  {partnerData.lastName ? `${partnerData.lastName.charAt(0)}.` : ''}
+                  {formatName(partnerData)}
                 </p>
                 <p className="mt-2 text-[13.5px] leading-relaxed text-[#55514C]">
                   <span className="font-semibold text-[#211F20]">Wearing: </span>
@@ -802,7 +806,7 @@ const EventNight = () => {
       const nextPartner = nextPartnerId ? allAttendees[nextPartnerId] : null;
       const nextStart = roundStartTimes[currentRoundIndex + 1] || null;
       
-      const partnerName = partner ? `${partner.firstName} ${partner.lastName ? `${partner.lastName.charAt(0)}.` : ''}` : 'Your connection';
+      const partnerName = partner ? formatName(partner) : 'Your connection';
 
       return (
         <div className={CX.card + ' p-7 sm:p-9'}>
@@ -830,14 +834,11 @@ const EventNight = () => {
               <p className={CX.eyebrow + ' mb-3'}>Up next · Connection {nextRoundNum}</p>
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#E2FF65] text-[18px] font-extrabold text-[#2A3606]">
-                  {(nextPartner.firstName || nextPartner.userName || nextPartner.displayName || '?')
-                    .charAt(0)
-                    .toUpperCase()}
+                  {(formatName(nextPartner) || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-bold text-[#211F20]">
-                    {nextPartner.firstName || nextPartner.userName || nextPartner.displayName || 'Unknown'}{' '}
-                    {nextPartner.lastName ? `${nextPartner.lastName.charAt(0)}.` : ''}
+                    {formatName(nextPartner)}
                   </p>
                   <p className="mt-1 text-[13.5px] leading-relaxed text-[#55514C]">
                     {nextPartner.outfitDescription || 'No outfit description'}
@@ -854,7 +855,6 @@ const EventNight = () => {
       );
     }
 
-    // Post Event Screen
     if (phase === 'postEvent') {
       return (
         <div className={CX.cardTight + ' p-7 text-center'}>
@@ -871,7 +871,6 @@ const EventNight = () => {
       );
     }
 
-    // 24 Hours Closed Screen
     if (phase === 'eventClosed') {
       return (
         <div className={CX.cardTight + ' p-7 text-center'}>
@@ -930,31 +929,6 @@ const EventNight = () => {
         Having issues? Text us at <a href="tel:+14045076868" className="font-bold text-[#211F20] underline">(404) 507-6868</a>
       </div>
     </div>
-  );
-};
-
-// 🔥 Custom Notes Component to fix typing lag
-const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
-  const [text, setText] = useState(initialValue || '');
-
-  // Update local state if the round changes
-  useEffect(() => {
-    setText(initialValue || '');
-  }, [roundNum, initialValue]);
-
-  const handleChange = (e) => {
-    setText(e.target.value);
-    onSave(roundNum, e.target.value);
-  };
-
-  return (
-    <textarea
-      placeholder="Add a note about this connection… (Auto-saves)"
-      className={CX.textarea}
-      rows="3"
-      value={text}
-      onChange={handleChange}
-    />
   );
 };
 

@@ -4,6 +4,20 @@ import { db } from '../../../firebaseConfig';
 import { doc, getDoc, onSnapshot, updateDoc, Timestamp } from 'firebase/firestore';
 import { format, differenceInSeconds, differenceInMilliseconds } from 'date-fns';
 
+const formatName = (data) => {
+  if (!data) return 'Unknown';
+  if (data.firstName) {
+    return `${data.firstName} ${data.lastName ? data.lastName.charAt(0) + '.' : ''}`;
+  }
+  if (data.userName) {
+    const parts = data.userName.split(' ');
+    if (parts.length > 1) {
+      return `${parts[0]} ${parts[1].charAt(0)}.`;
+    }
+    return data.userName;
+  }
+  return data.displayName || 'Unknown';
+};
 // Sub-components
 const ActiveRoundScreen = ({ partner, icebreaker, roundNum, totalRounds, onNotesUpdate }) => {
   const [timeLeft, setTimeLeft] = useState(0);
@@ -19,7 +33,7 @@ const ActiveRoundScreen = ({ partner, icebreaker, roundNum, totalRounds, onNotes
       <h3 className="text-xl font-bold">Round {roundNum} of {totalRounds}</h3>
       <div className="text-6xl font-bold my-4 text-center">{/* timer */}</div>
       <div className="border-t pt-4">
-        <p><span className="font-semibold">Your date:</span> {partner.firstName} {partner.lastName?.charAt(0)}.</p>
+        <p><span className="font-semibold">Your date:</span> {formatName(partner)}</p>
         <p className="text-gray-600">{partner.outfitDescription || 'No outfit description'}</p>
         <p className="mt-2"><span className="font-semibold">Prompt:</span> {icebreaker}</p>
         <textarea
@@ -38,9 +52,9 @@ const LateArrivalScreen = ({ partner, eta }) => {
   return (
     <div className="bg-white rounded-lg shadow-lg p-6 max-w-2xl mx-auto">
       <h3 className="text-xl font-bold text-yellow-600">Late Arrival</h3>
-      <p className="mt-2">{partner.firstName} is on their way! ETA: {eta ? format(eta.toDate(), 'h:mm a') : 'soon'}. Sit tight — your date will be here shortly.</p>
+      <p className="mt-2">{formatName(partner)} is on their way! ETA: {eta ? format(eta.toDate(), 'h:mm a') : 'soon'}. Sit tight — your date will be here shortly.</p>
       <div className="mt-4">
-        <p><span className="font-semibold">Your date:</span> {partner.firstName} {partner.lastName?.charAt(0)}.</p>
+        <p><span className="font-semibold">Your date:</span> {formatName(partner)}</p>
         <p className="text-gray-600">{partner.outfitDescription || 'No outfit description'}</p>
         <textarea
           placeholder="Add a note about this date"
@@ -52,14 +66,14 @@ const LateArrivalScreen = ({ partner, eta }) => {
   );
 };
 
-const NoShowScreen = ({ partner, nextPartner, nextRoundStart }) => {
+const NoShowScreen = ({ partner, nextPartner, nextRoundStart, nextRoundNum }) => {
   return (
     <div className="bg-white rounded-lg shadow-lg p-6 max-w-2xl mx-auto">
       <h3 className="text-xl font-bold text-red-600">No-Show</h3>
       <p className="mt-2">Your date for this round hasn't confirmed attendance. We're sorry for the inconvenience — enjoy a break on us!</p>
       <div className="mt-4 border-t pt-4">
         <p><span className="font-semibold">Up next — Round {nextRoundNum}</span></p>
-        <p>{nextPartner.firstName || nextPartner.userName || nextPartner.displayName || 'Unknown'} {nextPartner.lastName?.charAt(0) || ''}.</p>
+        <p>{formatName(nextPartner)}</p>
         <p className="text-gray-600">{nextPartner.outfitDescription || 'No outfit'}</p>
         <p className="text-sm text-gray-500">Starts at {format(nextRoundStart.toDate(), 'h:mm a')}</p>
       </div>
@@ -77,7 +91,7 @@ const BreakScreen = ({ nextRoundNum, nextPartner, nextRoundStart }) => {
       <div className="text-6xl font-bold my-4">{/* timer */}</div>
       <p className="text-xl">Great round! Grab a drink and head to your Round {nextRoundNum} seat.</p>
       <div className="mt-4">
-        <p><span className="font-semibold">Next:</span> {nextPartner.firstName} {nextPartner.lastName?.charAt(0)}.</p>
+        <p><span className="font-semibold">Next:</span> {formatName(nextPartner)}</p>
         <p className="text-gray-600">{nextPartner.outfitDescription || 'No outfit'}</p>
         <p className="text-sm text-gray-500">Starts at {format(nextRoundStart.toDate(), 'h:mm a')}</p>
       </div>
