@@ -4694,9 +4694,20 @@ exports.sendDayOfSMS = onSchedule(
             'smsSent.dayOfPromptSentAt': now 
           });
 
-          //  Shortened message to prevent carrier fragmentation
-          const msg = `Hi ${a.firstName || 'there'}! This is Mpho from Circuit Dating 😊\n\nTonight is the night! Expect multiple 6-min dates. We'll text you when rounds start, and you'll pick your top 3 matches at the end.\n\n📍 ${venueString}\nPlease arrive 15 MINS EARLY to park, grab a drink, and check-in.\n\nDates start at ${timeString} sharp 🕖\n\nPLEASE REPLY "yes" to confirm you received this!`;
+         // First name fallback — signedUpUsers may only have userName
+const recipientFirstName =
+  a.firstName ||
+  (a.userName ? a.userName.trim().split(' ')[0] : '') ||
+  'there';
 
+// Venue display — venue + city in parens
+const cityString = eventData.location || '';
+const venueDisplay =
+  cityString && venueString && venueString !== cityString
+    ? `${venueString} (${cityString})`
+    : venueString;
+
+const msg = `Hey ${recipientFirstName}! This is Marie from Circuit Dating 😊\n\nToday's the day! We're excited for you to meet your connections. ⚡\n\n📍 Venue: ${venueDisplay}\nPlease arrive AT LEAST 15 MINUTES EARLY to allow time to park, purchase a drink in support of our venue partner, and check in.\n\nDating begins at ${timeString} sharp!\n\nPLEASE REPLY "YES" to confirm you've received this message and will be arriving on time.`;
           try {
             await client.messages.create({
               body: msg,

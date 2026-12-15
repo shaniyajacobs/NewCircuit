@@ -866,18 +866,34 @@ const EventNight = () => {
         </div>
       );
     }
-
     if (phase === 'postEvent') {
       return (
-        <div className={CX.cardTight + ' p-7 text-center'}>
+        <div className={CX.cardTight + ' p-7 sm:p-9 text-center'}>
           <div className={CX.accentBar} />
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#F8FFDF] text-3xl">🎉</div>
-          <h3 className="text-[22px] font-bold text-[#211F20]">The event has ended!</h3>
-          <p className="mt-2 text-[15px] text-[#55514C]">
-            Head to your dashboard to select your top 3 sparks. You have 24 hours!
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF7E0] text-3xl shadow-[0_6px_16px_-6px_rgba(255,193,7,0.5)]">
+            ⚡
+          </div>
+          <h3 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20]">
+            All Connections Complete!
+          </h3>
+          <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-[#55514C]">
+            Who would you like to get to know better?
           </p>
-          <button onClick={() => navigate(`/event/${eventId}/selections/${attendeeId}`)} className={CX.btnLime + ' mt-6'}>
-            Go to Selections
+          <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-[#55514C]">
+            Select up to 3 connections you&rsquo;d like to see again. If they choose you too, it&rsquo;s a spark!
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-[14px] font-semibold text-[#211F20]">
+            You have 24 hours to make your selections.
+          </p>
+          <button
+            onClick={() => navigate(`/event/${eventId}/selections/${attendeeId}`)}
+            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-4 text-[16px] font-extrabold text-[#2A3606] transition-all duration-150 hover:-translate-y-px active:translate-y-0"
+            style={{
+              background: 'linear-gradient(180deg, #E5B93C 0%, #D9A520 100%)',
+              boxShadow: '0 4px 0 #B88A18',
+            }}
+          >
+            Select Your Connections <span aria-hidden="true">→</span>
           </button>
         </div>
       );

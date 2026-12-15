@@ -151,51 +151,6 @@ const EventSelections = () => {
     }
   };
 
-  /* ---------- Loading state ---------- */
-  if (loading) {
-    return (
-      <>
-        <StyleTag />
-        <div
-          className="circuit-selections min-h-screen flex items-center justify-center p-4"
-          style={{ background: canvasBg }}
-        >
-          <div className="circuit-selections-in relative w-full max-w-md overflow-hidden rounded-[26px] border border-[#eae4d2] bg-white p-10 text-center shadow-[0_1px_2px_rgba(28,25,23,0.04),0_24px_48px_-20px_rgba(28,25,23,0.18)]">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#f59e0b] via-[#ffd24a] to-[#d9f55c]" />
-            <div
-              className="mx-auto mb-5 h-11 w-11 rounded-full border-[3px] border-[#eae4d2]"
-              style={{ borderTopColor: '#d97706', animation: 'spinRing .9s linear infinite' }}
-            />
-            <p className="m-0 text-[11px] font-bold uppercase tracking-[0.28em] text-[#a85e02]">
-              Gathering your connections
-            </p>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  /* ---------- Error state ---------- */
-  if (error) {
-    return (
-      <>
-        <StyleTag />
-        <div
-          className="circuit-selections min-h-screen flex items-center justify-center p-4"
-          style={{ background: canvasBg }}
-        >
-          <div className="circuit-selections-in relative w-full max-w-md overflow-hidden rounded-[26px] border border-[#eae4d2] bg-white p-9 text-center shadow-[0_1px_2px_rgba(28,25,23,0.04),0_24px_48px_-20px_rgba(28,25,23,0.18)]">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#f59e0b] via-[#ffd24a] to-[#d9f55c]" />
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#fdecef] text-[26px]">
-              ⚠️
-            </div>
-            <p className="m-0 text-[15px] font-semibold leading-relaxed text-[#c7385a]">{error}</p>
-          </div>
-        </div>
-      </>
-    );
-  }
-
   /* ---------- Submitted state ---------- */
   if (submitted) {
     return (
@@ -209,20 +164,25 @@ const EventSelections = () => {
             <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#f59e0b] via-[#ffd24a] to-[#d9f55c]" />
 
             <div className="mx-auto mb-6 flex h-[88px] w-[88px] items-center justify-center rounded-full bg-gradient-to-b from-[#fff8e1] to-[#ffe9a3] text-[42px] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_14px_30px_-10px_rgba(217,119,6,0.5),0_0_0_10px_rgba(255,210,74,0.15)]">
-              🎉
+              ⚡
             </div>
 
             <p className="m-0 mb-3 text-[11px] font-extrabold uppercase tracking-[0.28em] text-[#a85e02]">
-              Submitted
+              Selections Submitted
             </p>
 
             <h2 className="display m-0 text-[26px] sm:text-[30px] font-extrabold leading-[1.15] tracking-[-0.025em] text-[#1c1917]">
-              Your sparks are in.
+              Will There Be a Spark?
             </h2>
 
-            <p className="mx-auto mt-4 mb-6 max-w-sm text-[15px] leading-relaxed text-[#4a4540]">
-              Thank you — we'll let you know tomorrow if any of your picks are mutual. Fingers crossed. ⚡
+            <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-[#4a4540]">
+              Your selections are in! We&rsquo;ll let you know tomorrow if any of your connections chose you too.
             </p>
+
+            <p className="mx-auto mt-2 mb-6 max-w-sm text-[14px] leading-relaxed text-[#7a736b]">
+              The anticipation is part of the fun!
+            </p>
+
             <button
               onClick={() => {
                 // Use the stored phone number for dashboard routing
@@ -233,9 +193,13 @@ const EventSelections = () => {
                   navigate('/dashboard');
                 }
               }}
-              className="inline-flex w-full items-center justify-center rounded-2xl bg-[#1c1917] px-6 py-4 text-[16px] font-extrabold tracking-[0.005em] text-[#fffaf0] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#2b2724] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#ffd24a]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_26px_-8px_rgba(0,0,0,0.5),0_22px_44px_-16px_rgba(0,0,0,0.4)]"
+              className="inline-flex w-full items-center justify-center rounded-2xl px-6 py-4 text-[16px] font-extrabold tracking-[0.005em] text-[#2A3606] transition-all duration-150 hover:-translate-y-px active:translate-y-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#ffd24a]/60"
+              style={{
+                background: 'linear-gradient(180deg, #E5B93C 0%, #D9A520 100%)',
+                boxShadow: '0 4px 0 #B88A18',
+              }}
             >
-              Back to Dashboard
+              View Dashboard
             </button>
           </div>
         </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { collection, getDocs, doc, getDoc, query, where } from 'firebase/firestore';
 import { db, auth } from '../../../firebaseConfig';
+import { formatUserName } from '../../../utils/nameFormatter';
 
 const StyleTag = () => (
   <style>{`
@@ -77,17 +78,43 @@ const MySparks = () => {
           const otherUserDoc = await getDoc(doc(db, 'users', otherUserId));
           let name = otherUserId;
           if (otherUserDoc.exists()) {
-            const data = otherUserDoc.data();
-            name = data.firstName
-              ? `${data.firstName} ${data.lastName || ''}`.trim()
-              : data.userName || data.displayName || otherUserId;
+            const formatted = formatUserName(otherUserDoc.data());
+            name = (formatted && formatted !== 'Unknown') ? formatted : otherUserId;
           }
 
           let eventTitle = 'Event';
+          let eventDateFormatted = '';
           if (connData.eventId) {
             const eventSnap = await getDoc(doc(db, 'events', connData.eventId));
             if (eventSnap.exists()) {
-              eventTitle = eventSnap.data().title || eventSnap.data().eventName || 'Event';
+              const evData = eventSnap.data();
+
+              // Prefer venue (e.g. "Sobre Mesa"), else title/eventName
+              eventTitle = (evData.venue && evData.venue !== 'TBD')
+                ? evData.venue
+                : (evData.title || evData.eventName || 'Event');
+
+              // Build "Connected on <event date>" from the event's date/timezone
+              const tz = evData.timeZone || 'America/New_York';
+              let dateObj = null;
+
+              if (evData.startTime) {
+                const ts = evData.startTime.toMillis
+                  ? evData.startTime.toMillis()
+                  : Number(evData.startTime);
+                dateObj = new Date(ts);
+              } else if (evData.date) {
+                dateObj = new Date(evData.date);
+              }
+
+              if (dateObj && !isNaN(dateObj.getTime())) {
+                eventDateFormatted = dateObj.toLocaleDateString('en-US', {
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                  timeZone: tz,
+                });
+              }
             }
           }
 
@@ -96,6 +123,7 @@ const MySparks = () => {
             partnerName: name,
             eventId: connData.eventId,
             eventTitle,
+            eventDate: eventDateFormatted,
             isSpark: connData.isSpark || false,
             matchedAt: connData.createdAt?.toDate?.() || new Date(),
           });
@@ -178,16 +206,12 @@ const MySparks = () => {
 
           {/* Header */}
           <header className="circuit-sparks-in mb-8 sm:mb-10">
-            <p className="m-0 mb-3 text-[11px] font-extrabold uppercase tracking-[0.28em] text-[#a85e02]">
-              Your connections
-            </p>
-
             <h1 className="display m-0 text-[32px] sm:text-[44px] font-extrabold leading-[1.05] tracking-[-0.03em] text-[#1c1917] flex items-center gap-3">
               <span
                 className="circuit-sparks-pulse inline-flex h-11 w-11 flex-none items-center justify-center rounded-full bg-gradient-to-b from-[#fff8e1] to-[#ffe9a3] text-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_10px_24px_-10px_rgba(217,119,6,0.55),0_0_0_8px_rgba(255,210,74,0.15)]"
                 aria-hidden="true"
               >
-                💥
+                ⚡
               </span>
               <span>
                 Your <span className="italic text-[#a85e02]">Sparks</span>
@@ -197,9 +221,14 @@ const MySparks = () => {
             <div className="mt-5 h-[3px] w-12 rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ffd24a]" />
 
             {sparks.length > 0 && (
-              <p className="mt-5 mb-0 max-w-md text-[14.5px] leading-relaxed text-[#4a4540]">
-                {sparks.length} mutual {sparks.length === 1 ? 'spark' : 'sparks'}. Reach out — the fun part starts now.
-              </p>
+              <>
+                <p className="mt-5 mb-0 text-[16px] font-bold text-[#1c1917]">
+                  You have {sparks.length} {sparks.length === 1 ? 'spark' : 'sparks'}!
+                </p>
+                <p className="mt-2 mb-0 max-w-md text-[14.5px] leading-relaxed text-[#4a4540]">
+                  You chose each other. Now see where the connection takes you.
+                </p>
+              </>
             )}
           </header>
 
@@ -225,6 +254,13 @@ const MySparks = () => {
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {sparks.map((spark, idx) => {
                 const initial = (spark.partnerName || '?').trim().charAt(0).toUpperCase();
+                const connectionDateStr = spark.eventDate
+                  ? spark.eventDate
+                  : spark.matchedAt.toLocaleDateString('en-US', {
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    });
 
                 return (
                   <li
@@ -255,7 +291,7 @@ const MySparks = () => {
 
                         <div className="min-w-0">
                           <p className="m-0 mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-[#a85e02]">
-                            Mutual spark
+                            ⚡ Spark
                           </p>
 
                           <h3 className="display m-0 truncate text-[19px] sm:text-[21px] font-extrabold leading-tight tracking-[-0.015em] text-[#1c1917]">
@@ -268,12 +304,12 @@ const MySparks = () => {
                           </p>
 
                           <p className="m-0 mt-1 text-[12px] text-[#7a736b]">
-                            Matched {spark.matchedAt.toLocaleString()}
+                            Connected on {connectionDateStr}
                           </p>
                         </div>
                       </div>
 
-                      {/* Right: message CTA */}
+                      {/* Right: message CTA — UNCHANGED */}
                       <button
                         type="button"
                         onClick={() =>
@@ -301,7 +337,7 @@ const MySparks = () => {
           {/* Footer note (only when there are sparks) */}
           {sparks.length > 0 && (
             <p className="mt-8 text-center text-[12.5px] leading-relaxed text-[#7a736b]">
-              Only mutual sparks appear here. Everyone you see picked you back. ⚡
+              The feeling is mutual. That's what makes it a spark. ⚡
             </p>
           )}
         </div>
