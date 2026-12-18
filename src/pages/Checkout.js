@@ -206,7 +206,11 @@ const Checkout = () => {
         }
       }
 
-      const attendeeRef = doc(db, 'events', eventId, 'attendees', userId);
+      // Use Firestore auto-generated IDs so no phone number appears in URLs
+      const signedUpUserRef = doc(collection(db, 'events', eventId, 'signedUpUsers'));
+      const attendeeRef = doc(db, 'events', eventId, 'attendees', signedUpUserRef.id);
+
+      // 1. attendees/{autoId} — ticket + payment info
       await setDoc(attendeeRef, {
         userId: userId,
         email: email || authUser?.email || '',
@@ -229,7 +233,7 @@ const Checkout = () => {
         claimedFromWaitlist: isClaim || false,
       });
 
-      const signedUpUserRef = doc(db, 'events', eventId, 'signedUpUsers', userId);
+      // 2. signedUpUsers/{autoId} — attendee list entry
       await setDoc(signedUpUserRef, {
         userId: userId,
         userEmail: email || authUser?.email || '',
@@ -238,7 +242,6 @@ const Checkout = () => {
         signUpTime: new Date(),
         phoneNumber: userPhone || authUser?.phoneNumber || '',
       });
-
       if (!isClaim) {
         const eventRef = doc(db, 'events', eventId);
         const updateData = {};
@@ -296,6 +299,7 @@ const Checkout = () => {
       const signedUpEventRef = doc(db, 'users', userId, 'signedUpEvents', eventId);
       await setDoc(signedUpEventRef, {
         eventID: eventId,
+        attendeeId: signedUpUserRef.id, // 🔥 new
         signUpTime: new Date(),
         eventTitle: eventTitle || 'Event',
         eventDate: date ? new Date(date).toISOString().split('T')[0] : null,

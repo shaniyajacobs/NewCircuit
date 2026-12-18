@@ -89,10 +89,13 @@ const MySparks = () => {
             if (eventSnap.exists()) {
               const evData = eventSnap.data();
 
-              // Prefer venue (e.g. "Sobre Mesa"), else title/eventName
-              eventTitle = (evData.venue && evData.venue !== 'TBD')
-                ? evData.venue
-                : (evData.title || evData.eventName || 'Event');
+              // Prefer venueName (short name), fall back to venue/address
+              eventTitle =
+                (evData.venueName && evData.venueName.trim())
+                  ? evData.venueName.trim()
+                  : (evData.venue && evData.venue !== 'TBD')
+                    ? evData.venue
+                    : (evData.title || evData.eventName || 'Event');
 
               // Build "Connected on <event date>" from the event's date/timezone
               const tz = evData.timeZone || 'America/New_York';

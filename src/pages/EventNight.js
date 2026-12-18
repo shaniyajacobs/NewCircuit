@@ -99,27 +99,30 @@ const formatName = (data) => {
   }
   return data.displayName || 'Unknown';
 };
+
 const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
   const [text, setText] = useState(initialValue || '');
-  const [isTyping, setIsTyping] = useState(false);
+  const lastRoundRef = useRef(roundNum);
+  const debounceRef = useRef(null);
 
-  // Only update from parent if we aren't actively typing
+  // Reset ONLY when we move to a different round — never on incoming prop updates
   useEffect(() => {
-    if (!isTyping) {
+    if (lastRoundRef.current !== roundNum) {
+      lastRoundRef.current = roundNum;
       setText(initialValue || '');
     }
-  }, [roundNum, initialValue, isTyping]);
+  }, [roundNum, initialValue]);
 
   const handleChange = (e) => {
-    setIsTyping(true);
-    setText(e.target.value);
-    
-    // Wait 1 second after typing stops before saving to Firestore
-    if (window.noteTimeout) clearTimeout(window.noteTimeout);
-    window.noteTimeout = setTimeout(() => {
-      onSave(roundNum, e.target.value);
-      setIsTyping(false);
-    }, 1000); 
+    const newVal = e.target.value;
+    setText(newVal);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => onSave(roundNum, newVal), 600);
+  };
+
+  const handleBlur = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    onSave(roundNum, text); // save immediately on blur
   };
 
   return (
@@ -129,7 +132,7 @@ const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
       rows="3"
       value={text}
       onChange={handleChange}
-      onBlur={() => setIsTyping(false)}
+      onBlur={handleBlur}
     />
   );
 };

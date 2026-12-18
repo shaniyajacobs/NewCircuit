@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { collection, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, updateDoc, query, where, documentId } from 'firebase/firestore';
 import { db } from '../../../firebaseConfig';
 
 /* ============================================================
@@ -83,10 +83,11 @@ const EventSelections = () => {
           setLoading(false);
           return;
         }
-        // Fetch only the partner attendees
-        const allAttendeesSnap = await getDocs(attendeesRef);
-        const partners = allAttendeesSnap.docs
-          .filter(d => partnerIds.includes(d.id))
+        // Fetch ONLY the partner docs (much faster than downloading everyone)
+        const partnersSnap = await getDocs(
+          query(attendeesRef, where(documentId(), 'in', partnerIds))
+        );
+        const partners = partnersSnap.docs
           .map(d => {
             const partnerData = d.data();
             // Find the round number this partner was assigned to

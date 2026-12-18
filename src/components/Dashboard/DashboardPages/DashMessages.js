@@ -138,14 +138,29 @@ export function DashMessages({ connection }) {
     await updateDoc(ref, payload);
   };
 
-  // Send chat message
   const submitNewMessage = async () => {
     if (!newMessageText.trim() || !selectedConversation) return;
+
+    // Attach sender name for the SMS notification (First L.)
+    let senderName = 'Your spark';
+    try {
+      const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+      if (ud) {
+        if (ud.firstName) {
+          senderName = `${ud.firstName}${ud.lastName ? ' ' + ud.lastName.charAt(0).toUpperCase() + '.' : ''}`;
+        } else if (ud.userName) {
+          const p = ud.userName.trim().split(' ');
+          senderName = p.length > 1 ? `${p[0]} ${p[1].charAt(0).toUpperCase()}.` : ud.userName;
+        }
+      }
+    } catch (e) { /* ignore */ }
+
     const newMsg = {
       senderId: me,
       receiverId: connection.id,
       text: newMessageText.trim(),
-      timeStamp: Date.now()
+      timeStamp: Date.now(),
+      senderName,
     };
     const ref = doc(db, "conversations", selectedConversation.conversationId);
     await updateDoc(ref, { messages: arrayUnion(newMsg) });

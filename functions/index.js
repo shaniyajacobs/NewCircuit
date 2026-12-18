@@ -1,6 +1,6 @@
 const functions = require("firebase-functions/v2");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentDeleted, onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentDeleted, onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -11,7 +11,6 @@ const nodemailer = require('nodemailer');
 const paypal = require('@paypal/checkout-server-sdk');
 const twilio = require("twilio");
 const twilioMessagingServiceSid = defineSecret("TWILIO_MESSAGING_SERVICE_SID");
-
 // ========================================================
 // SECRETS
 // ========================================================
@@ -4988,6 +4987,92 @@ exports.onEventCreatedSendNewsletter = onDocumentCreated(
       }
     } catch (error) {
       console.error("Error triggering newsletter:", error);
+    }
+  }
+);
+// ========================================================
+// NOTIFY ON NEW CHAT MESSAGE (Firestore trigger)
+// Sends 1 SMS per conversation per cooldown window.
+// ========================================================
+const MESSAGE_SMS_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
+
+exports.notifyNewMessageSMS = onDocumentUpdated(
+  {
+    document: "conversations/{conversationId}",
+    region: "us-central1",
+    runtime: "nodejs24",
+    secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
+  },
+  async (event) => {
+    try {
+      const before = event.data?.before?.data() || {};
+      const after = event.data?.after?.data() || {};
+
+      const beforeMsgs = Array.isArray(before.messages) ? before.messages : [];
+      const afterMsgs = Array.isArray(after.messages) ? after.messages : [];
+      if (afterMsgs.length <= beforeMsgs.length) return; // not a new message
+
+      const newMessages = afterMsgs.slice(beforeMsgs.length);
+      const newMsg = newMessages[newMessages.length - 1];
+      if (!newMsg) return;
+      if (!newMsg.senderId || newMsg.senderId === "system") return;
+
+      // Recipient = the other id in userIds
+      const userIds = Array.isArray(after.userIds) ? after.userIds : [];
+      const recipientId = userIds.find((id) => id && id !== newMsg.senderId);
+      if (!recipientId) return;
+
+      // Throttle: one SMS per conversation per cooldown window
+      const lastNotified = after.lastNotifiedAt;
+      const lastMs = lastNotified?.toMillis
+        ? lastNotified.toMillis()
+        : lastNotified instanceof Date
+          ? lastNotified.getTime()
+          : typeof lastNotified === "number"
+            ? lastNotified
+            : 0;
+      if (Date.now() - lastMs < MESSAGE_SMS_COOLDOWN_MS) {
+        console.log(`⏭️ Skipping message SMS (throttled) for ${event.params.conversationId}`);
+        return;
+      }
+
+      const db = admin.firestore();
+
+      // Resolve recipient phone from users/{recipientId}
+      let phone = null;
+      try {
+        const snap = await db.collection("users").doc(recipientId).get();
+        if (snap.exists) phone = snap.data().phoneNumber || null;
+      } catch (_) {}
+      if (!phone) {
+        // Fallback: recipientId itself might be a phone number
+        const digits = String(recipientId).replace(/[^\d+]/g, "");
+        if (/^\+?\d{7,15}$/.test(digits)) {
+          phone = digits.startsWith("+") ? digits : `+${digits}`;
+        }
+      }
+      if (!phone) {
+        console.log(`⚠️ No phone for recipient ${recipientId}; skipping SMS`);
+        return;
+      }
+
+      const senderName = newMsg.senderName || "Your spark";
+      const body = `⚡ ${senderName} just messaged you on Circuit. Tap to reply: ${WEB_APP_BASE_URL}/dashboard/mysparks`;
+
+      const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
+      await client.messages.create({
+        body,
+        to: phone,
+        messagingServiceSid: twilioMessagingServiceSid.value(),
+      });
+
+      await event.data.after.ref.update({
+        lastNotifiedAt: admin.firestore.Timestamp.now(),
+      });
+
+      console.log(`✅ Message SMS sent to ${phone} for conversation ${event.params.conversationId}`);
+    } catch (err) {
+      console.error("❌ notifyNewMessageSMS error:", err);
     }
   }
 );
