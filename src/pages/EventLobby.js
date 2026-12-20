@@ -227,7 +227,7 @@ const EventLobby = () => {
             <span>You&rsquo;re Checked In!</span>
           </h2>
           <p className="mt-1 text-[15px] font-medium text-[#211F20]">
-            {event.venue && event.venue !== 'TBD' ? event.venue : 'Venue'}
+            {event.title && event.title.trim() ? event.title.trim() : 'Venue'}
           </p>
           <p className="text-[14px] text-[#55514C]">
             {event.location || event.city || ''}

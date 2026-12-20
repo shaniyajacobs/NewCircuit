@@ -444,13 +444,12 @@ const handleGenerateRounds = async (eventId) => {
         audience: '',
         eventFormat: 'virtual',
         venue: '',
-        venueName: '',
         title: '',
         startTime: '',
         endTime: '',
         capacity: '',
         status: 'upcoming',
-        price: 28, // 🔥 NEW
+        price: 28, 
         roundDurationSeconds: 360,
         breakDurationSeconds: 240,
         noShowBreakSeconds: 540,
@@ -482,7 +481,7 @@ const handleGenerateRounds = async (eventId) => {
 
       await updateDoc(doc(db, 'events', selectedEvent.id), {
         ...selectedEvent,
-        price, // 🔥 NEW
+        price,
         timeZone: cityToTimeZone[selectedEvent.location] || 'America/New_York', 
         startTime: finalStartTime,
         endTime: finalEndTime,
@@ -892,16 +891,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                       onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })}
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700">Venue Name</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Sobre Mesa"
-                      className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      value={newEvent.venueName || ''}
-                      onChange={(e) => setNewEvent({ ...newEvent, venueName: e.target.value })}
-                    />
-                  </div>
                 </>
               )}
               <div className="flex flex-col gap-1">
@@ -1177,16 +1166,6 @@ if (selectedEvent && isQueerAudience(selectedEvent.audience)) {
                       value={selectedEvent.venue === 'TBD' ? '' : (selectedEvent.venue || '')}
                       disabled={selectedEvent.venue === 'TBD'}
                       onChange={(e) => setSelectedEvent({ ...selectedEvent, venue: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700">Venue Name</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Sobre Mesa"
-                      className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      value={selectedEvent.venueName || ''}
-                      onChange={(e) => setSelectedEvent({ ...selectedEvent, venueName: e.target.value })}
                     />
                   </div>
                 </>

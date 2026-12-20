@@ -343,13 +343,7 @@ const EventNight = () => {
         const nextPartnerId = roundAssignments[roundKey];
         const nextPartner = nextPartnerId ? allAttendees[nextPartnerId] : null;
         setPartner(nextPartner);
-        if (nextPartner) {
-          sendSMS('nextRound', {
-            roundNum: nextRoundIdx + 1,
-            partnerName: formatName(nextPartner),
-            partnerOutfit: nextPartner.outfitDescription || '',
-          });
-        }
+        
         return;
       }
       

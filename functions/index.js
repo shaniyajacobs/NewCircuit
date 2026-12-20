@@ -4354,23 +4354,43 @@ exports.sendEventSMS = onCall(
     }
     const eventData = eventSnap.data();
     const eventTitle = eventData.title || 'Circuit Event';
-
     // Determine SMS flag key
     let flagKey = type;
     if (type === 'roundStart') {
       flagKey = `round${roundNum}`;
     } else if (type === 'nextRound') {
       flagKey = `nextRound${roundNum}`;
+    } else if (type === 'roundEnd') {
+      flagKey = `roundEnd${roundNum}`; // 🔥 per-round so each round's "ended" fires once
     }
 
-    // Check if SMS already sent for this type
-    const smsSent = attendeeData.smsSent || {};
-    if (smsSent[flagKey]) {
-      //  Use 'phone' here
+    // Fast-path — skip if flag is already set in the initially-read doc
+    const smsSentPre = attendeeData.smsSent || {};
+    if (smsSentPre[flagKey]) {
       console.log(`SMS type ${type} already sent to ${phone}, skipping.`);
       return { success: true, message: 'Already sent' };
     }
 
+    // Atomically claim the flag BEFORE sending Twilio so two parallel calls
+    // cannot both pass this point (fixes the 2–3× duplicate race).
+    let claimed = false;
+    try {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(attendeeRef);
+        if (!snap.exists) { claimed = false; return; }
+        const data = snap.data() || {};
+        const sent = data.smsSent || {};
+        if (sent[flagKey]) { claimed = false; return; }
+        tx.update(attendeeRef, { [`smsSent.${flagKey}`]: true });
+        claimed = true;
+      });
+    } catch (err) {
+      console.error(`❌ Transaction failed for ${flagKey}:`, err);
+      return { success: false, error: 'Transaction failed' };
+    }
+    if (!claimed) {
+      return { success: true, message: 'Already sent' };
+    }
     // Build message and link
     const baseUrl = WEB_APP_BASE_URL;
     let smsBody = '';
@@ -4472,11 +4492,6 @@ exports.sendEventSMS = onCall(
       console.error('❌ SMS send error:', smsError);
       return { success: false, error: smsError.message };
     }
-
-    // Update SMS sent flag
-    await attendeeRef.update({
-      [`smsSent.${flagKey}`]: true,
-    });
 
     // ---- Klaviyo event for "New Message Received" (unchanged) ----
     if (type === 'newMessage') {
@@ -4613,13 +4628,27 @@ exports.send15MinLobbySMS = onSchedule(
 
     for (const eventDoc of eventsSnap.docs) {
       const eventData = eventDoc.data();
-      let startTime = eventData.startTime?.toMillis?.() || eventData.startTime;
-      
-      // If it's a string, convert to number just in case
-      if (typeof startTime === 'string') startTime = new Date(startTime).getTime();
 
-      //  Check if the event starts anytime in the next 20 minutes
-      if (startTime && startTime > now && startTime <= twentyMinsFromNow) {
+      // Prefer roundStartTimes[0] — that's what the Event Night timer counts
+      //    to, so "15 minutes until Circuit starts" lines up with the real start.
+      //    Fall back to startTime only if rounds haven't been generated yet.
+      let targetStart = null;
+      if (Array.isArray(eventData.roundStartTimes) && eventData.roundStartTimes.length > 0) {
+        const rt0 = eventData.roundStartTimes[0];
+        targetStart = rt0?.toMillis
+          ? rt0.toMillis()
+          : typeof rt0 === 'number'
+            ? rt0
+            : new Date(rt0).getTime();
+      } else if (eventData.startTime) {
+        targetStart = eventData.startTime?.toMillis
+          ? eventData.startTime.toMillis()
+          : eventData.startTime;
+        if (typeof targetStart === 'string') targetStart = new Date(targetStart).getTime();
+      }
+
+      // Check if the target is within the next 20 minutes
+      if (targetStart && targetStart > now && targetStart <= twentyMinsFromNow) {
         const attendeesSnap = await eventDoc.ref.collection('signedUpUsers').get();
 
         for (const attendeeDoc of attendeesSnap.docs) {
@@ -4627,7 +4656,7 @@ exports.send15MinLobbySMS = onSchedule(
           const phone = a.phoneNumber || a.userId;
           if (!phone) continue;
           // SAFETY GUARD: Skip if they already got the 15-min text
-          if (a.smsSent?.lobby) continue;
+          if (a.smsSent?.lobbyAt === targetStart) continue;
 
           //  Use attendeeDoc.id instead of phone
           const lobbyLink = `${WEB_APP_BASE_URL}/outfit/${eventDoc.id}/${attendeeDoc.id}`;
@@ -4641,7 +4670,10 @@ exports.send15MinLobbySMS = onSchedule(
             console.log(` 15-min lobby reminder sent to ${phone}`);
             
             // Mark as sent so they don't get it again on the next cron run
-            await attendeeDoc.ref.update({ 'smsSent.lobby': true });
+            await attendeeDoc.ref.update({
+              'smsSent.lobby': true,
+              'smsSent.lobbyAt': targetStart,
+            });
           } catch (err) {
             console.error(` Failed to send to ${phone}:`, err);
           }
