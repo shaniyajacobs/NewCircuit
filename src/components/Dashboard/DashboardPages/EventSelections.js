@@ -179,29 +179,9 @@ const EventSelections = () => {
             <p className="mx-auto mt-4 max-w-sm text-[15px] leading-relaxed text-[#4a4540]">
               Your selections are in! We&rsquo;ll let you know tomorrow if any of your connections chose you too.
             </p>
-
-            <p className="mx-auto mt-2 mb-6 max-w-sm text-[14px] leading-relaxed text-[#7a736b]">
+            <p className="mx-auto mt-2 mb-0 max-w-sm text-[14px] leading-relaxed text-[#7a736b]">
               The anticipation is part of the fun!
             </p>
-
-            <button
-              onClick={() => {
-                // Use the stored phone number for dashboard routing
-                if (userPhoneNumber) {
-                  localStorage.setItem('guestUid', userPhoneNumber);
-                  navigate(`/dashboard/${encodeURIComponent(userPhoneNumber)}`);
-                } else {
-                  navigate('/dashboard');
-                }
-              }}
-              className="inline-flex w-full items-center justify-center rounded-2xl px-6 py-4 text-[16px] font-extrabold tracking-[0.005em] text-[#2A3606] transition-all duration-150 hover:-translate-y-px active:translate-y-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#ffd24a]/60"
-              style={{
-                background: 'linear-gradient(180deg, #E5B93C 0%, #D9A520 100%)',
-                boxShadow: '0 4px 0 #B88A18',
-              }}
-            >
-              View Dashboard
-            </button>
           </div>
         </div>
       </>
