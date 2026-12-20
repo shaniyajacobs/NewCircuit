@@ -4,7 +4,9 @@ import { db } from '../firebaseConfig';
 import { doc, getDoc, onSnapshot, updateDoc, collection } from 'firebase/firestore'; 
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
+import { formatUserName } from '../utils/nameFormatter';
 
+const formatName = (data) => formatUserName(data);
 /* ============================================================
    PRESENTATION ONLY — design tokens & shared style block.
    ============================================================ */
@@ -84,21 +86,6 @@ const StyleTag = () => (
     }
   `}</style>
 );
-
-const formatName = (data) => {
-  if (!data) return 'Unknown';
-  if (data.firstName) {
-    return `${data.firstName} ${data.lastName ? data.lastName.charAt(0) + '.' : ''}`;
-  }
-  if (data.userName) {
-    const parts = data.userName.split(' ');
-    if (parts.length > 1) {
-      return `${parts[0]} ${parts[1].charAt(0)}.`;
-    }
-    return data.userName;
-  }
-  return data.displayName || 'Unknown';
-};
 
 const SmoothNoteInput = ({ roundNum, initialValue, onSave }) => {
   const [text, setText] = useState(initialValue || '');

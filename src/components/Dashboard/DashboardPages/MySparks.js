@@ -88,14 +88,16 @@ const MySparks = () => {
             const eventSnap = await getDoc(doc(db, 'events', connData.eventId));
             if (eventSnap.exists()) {
               const evData = eventSnap.data();
-
-              // Prefer venueName (short name), fall back to venue/address
               eventTitle =
-                (evData.venueName && evData.venueName.trim())
-                  ? evData.venueName.trim()
-                  : (evData.venue && evData.venue !== 'TBD')
-                    ? evData.venue
-                    : (evData.title || evData.eventName || 'Event');
+                (evData.title && evData.title.trim())
+                  ? evData.title.trim()
+                  : (evData.eventName && evData.eventName.trim())
+                    ? evData.eventName.trim()
+                    : (evData.venueName && evData.venueName.trim())
+                      ? evData.venueName.trim()
+                      : (evData.venue && evData.venue !== 'TBD')
+                        ? evData.venue
+                        : 'Event';
 
               // Build "Connected on <event date>" from the event's date/timezone
               const tz = evData.timeZone || 'America/New_York';

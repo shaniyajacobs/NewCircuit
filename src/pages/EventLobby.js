@@ -2,7 +2,21 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebaseConfig';
 import { doc, getDoc, onSnapshot, collection, query, where, getDocs } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions'; 
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { IoChevronBack } from 'react-icons/io5';
+
+/* 🔥 Name format: "First L." — matches the rest of the app */
+const formatName = (data) => {
+  if (!data) return 'Your connection';
+  if (data.firstName) {
+    return `${data.firstName}${data.lastName ? ' ' + data.lastName.trim().charAt(0).toUpperCase() + '.' : ''}`;
+  }
+  if (data.userName) {
+    const p = data.userName.trim().split(' ');
+    return p.length > 1 ? `${p[0]} ${p[1].charAt(0).toUpperCase()}.` : data.userName;
+  }
+  return data.displayName || 'Your connection';
+};
 
 const EventLobby = () => {
   const { eventId, attendeeId } = useParams();
@@ -14,7 +28,8 @@ const EventLobby = () => {
   const [roundAssignments, setRoundAssignments] = useState({});
   const [partners, setPartners] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
-  const [timeOffset, setTimeOffset] = useState(0); 
+  const [timeOffset, setTimeOffset] = useState(0);
+  const [attendeeDocId, setAttendeeDocId] = useState(null);
   const intervalRef = useRef();
 
   const getTimestampMillis = (ts) => {
@@ -56,20 +71,18 @@ const EventLobby = () => {
         });
         window.__unsubscribeLobbyEvent = unsubEvent;
 
-        // Direct document fetch using attendeeId
         const attendeeRef = doc(db, 'events', eventId, 'signedUpUsers', attendeeId);
         const attendeeSnap = await getDoc(attendeeRef);
-        
+
         if (!attendeeSnap.exists()) {
           setError('Attendee not found.');
           setLoading(false);
           return;
         }
-        
+
         const attendeeData = attendeeSnap.data();
-        console.log(' Attendee data:', attendeeData);
+        setAttendeeDocId(attendeeSnap.id);
         setRoundAssignments(attendeeData.roundAssignments || {});
-        console.log('Round assignments:', attendeeData.roundAssignments || 'none');
 
         const unsubscribe = onSnapshot(
           collection(db, 'events', eventId, 'signedUpUsers'),
@@ -79,7 +92,6 @@ const EventLobby = () => {
               const data = doc.data();
               const rawFirst = data.firstName === 'undefined' ? '' : data.firstName;
               const rawLast = data.lastName === 'undefined' ? '' : data.lastName;
-              
               map[doc.id] = {
                 firstName: rawFirst || data.userName?.split(' ')[0] || 'Guest',
                 lastName: rawLast || data.userName?.split(' ')[1] || '',
@@ -104,24 +116,25 @@ const EventLobby = () => {
 
     return () => {
       if (window.__unsubscribeLobby) window.__unsubscribeLobby();
-      if (window.__unsubscribeLobbyEvent) window.__unsubscribeLobbyEvent(); 
+      if (window.__unsubscribeLobbyEvent) window.__unsubscribeLobbyEvent();
       clearInterval(intervalRef.current);
     };
   }, [eventId, attendeeId]);
-  
-  // Timer to navigate to night when round 1 starts
+
+  // Timer → navigate to Event Night when the first connection begins
   useEffect(() => {
     if (!event) return;
 
     const updateTimer = () => {
-      const now = Date.now() + timeOffset; 
+      const now = Date.now() + timeOffset;
       let targetTime = 0;
 
       if (roundStartTimes.length > 0) {
         targetTime = getTimestampMillis(roundStartTimes[0]);
-      } 
-      else if (event.startTime) {
-        targetTime = event.startTime.toMillis ? event.startTime.toMillis() : new Date(event.startTime).getTime();
+      } else if (event.startTime) {
+        targetTime = event.startTime.toMillis
+          ? event.startTime.toMillis()
+          : new Date(event.startTime).getTime();
       }
 
       if (targetTime > 0) {
@@ -139,7 +152,7 @@ const EventLobby = () => {
     return () => clearInterval(intervalRef.current);
   }, [roundStartTimes, event, navigate, eventId, attendeeId, timeOffset]);
 
-  // Force redirect if event has already started
+  // Force redirect if the event has already started (late joiners)
   useEffect(() => {
     if (roundStartTimes.length === 0) return;
     const firstStart = getTimestampMillis(roundStartTimes[0]);
@@ -149,25 +162,47 @@ const EventLobby = () => {
     }
   }, [roundStartTimes, navigate, eventId, attendeeId, timeOffset]);
 
-  const renderRounds = () => {
+  const renderConnections = () => {
     const rounds = Object.keys(roundAssignments).sort(
       (a, b) => parseInt(a.replace('round', '')) - parseInt(b.replace('round', ''))
     );
     if (rounds.length === 0) {
-      return <p className="text-gray-500 text-center">No round assignments yet. Please contact the host.</p>;
-    }
-    return rounds.map((roundKey) => {
-      const roundNum = parseInt(roundKey.replace('round', ''));
-      const partnerId = roundAssignments[roundKey];
-      const partner = partners[partnerId] || { firstName: 'Unknown', lastName: '', outfitDescription: '' };
       return (
-        <div key={roundKey} className="border-b border-gray-200 py-2 flex justify-between">
-          <span className="font-medium">Round {roundNum}</span>
-          <span>{partner.firstName} {partner.lastName?.charAt(0)}.</span>
-          <span className="text-sm text-gray-500">{partner.outfitDescription || 'No outfit'}</span>
-        </div>
+        <p className="text-gray-500 text-center py-4 text-[14px]">
+          No connection assignments yet. Please contact the host.
+        </p>
       );
-    });
+    }
+    return (
+      <div className="flex flex-col gap-3">
+        {rounds.map((roundKey) => {
+          const roundNum = parseInt(roundKey.replace('round', ''));
+          const partnerId = roundAssignments[roundKey];
+          const partner = partners[partnerId] || {
+            firstName: 'Unknown',
+            lastName: '',
+            outfitDescription: '',
+          };
+          const displayName = formatName(partner);
+          return (
+            <div
+              key={roundKey}
+              className="bg-white rounded-xl border border-[#EAE4D2] p-4 shadow-[0_1px_2px_rgba(33,31,32,0.04)]"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A8377] mb-1">
+                Connection {roundNum}
+              </p>
+              <p className="text-[16px] font-semibold text-[#211F20] mb-1">
+                {displayName}
+              </p>
+              <p className="text-[13px] text-[#55514C]">
+                Wearing: {partner.outfitDescription || '—'}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    );
   };
 
   if (loading) return <div className="p-4 text-center">Loading...</div>;
@@ -175,27 +210,55 @@ const EventLobby = () => {
   if (!event) return null;
 
   return (
-    <div className="min-h-screen bg-[#FAFFE7] p-4 flex flex-col items-center">
-      <div className="max-w-3xl w-full bg-white rounded-lg shadow-lg p-6">
-        <h2 className="text-2xl font-bold text-center mb-2">{event.city || 'Event'} Speed Dating</h2>
-        <p className="text-center text-gray-600 mb-4">{event.venue} - {event.date} at {event.time}</p>
-        <div className="text-center">
-          <div className="text-5xl font-bold text-[#211F20] mb-4">
-            {timeLeft > 0 
-              ? `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}` 
-              : 'Starting...'}
-          </div>
-          <p className="text-gray-500">Until Round 1 starts</p>
-        </div>
-        <div className="mt-6">
-          <h3 className="text-lg font-semibold mb-2">Your Round Schedule</h3>
-          <div className="bg-gray-50 rounded p-3">
-            {renderRounds()}
-          </div>
-          <p className="text-sm text-gray-500 mt-4 text-center">
-            When the timer hits zero, locate your Round 1 date based on their outfit description.
+    <div className="min-h-screen bg-[#F7F5EF] flex flex-col items-center px-4 py-8">
+      <div className="w-full max-w-md">
+        {/* Back to dashboard */}
+        <button
+          onClick={() => navigate('/dashboard')}
+          className="mb-6 inline-flex items-center gap-1 text-[14px] font-medium text-[#211F20] hover:opacity-70"
+        >
+          <IoChevronBack size={18} />
+        </button>
+
+        {/* Header */}
+        <div className="text-center mb-6">
+          <h2 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20] flex items-center justify-center gap-2">
+            <span aria-hidden="true">⚡</span>
+            <span>You&rsquo;re Checked In!</span>
+          </h2>
+          <p className="mt-1 text-[15px] font-medium text-[#211F20]">
+            {event.venue && event.venue !== 'TBD' ? event.venue : 'Venue'}
+          </p>
+          <p className="text-[14px] text-[#55514C]">
+            {event.location || event.city || ''}
           </p>
         </div>
+
+        {/* Timer */}
+        <div className="text-center mt-8 mb-3">
+          <div className="text-[64px] sm:text-[76px] font-extrabold tabular-nums leading-none tracking-[-0.04em] text-[#211F20]">
+            {String(Math.floor(timeLeft / 60)).padStart(2, '0')}:
+            {String(timeLeft % 60).padStart(2, '0')}
+          </div>
+          <p className="mt-2 text-[14px] text-[#55514C]">Until your first connection</p>
+        </div>
+
+        <p className="text-center text-[14px] text-[#55514C] mt-2 mb-8">
+          Grab a drink, get comfortable, and get ready to meet someone new.
+        </p>
+
+        {/* Schedule */}
+        <div className="mt-6">
+          <h3 className="text-[16px] font-semibold text-[#211F20] mb-3">
+            Your Connection Schedule
+          </h3>
+          {renderConnections()}
+        </div>
+
+        {/* Footer note */}
+        <p className="mt-8 mb-8 text-center text-[13px] leading-relaxed text-[#55514C]">
+          When the countdown reaches zero, use the outfit description to find your first connection. It&rsquo;s time to say hello! ⚡
+        </p>
       </div>
     </div>
   );

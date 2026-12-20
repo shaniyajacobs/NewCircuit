@@ -233,11 +233,12 @@ const Checkout = () => {
         claimedFromWaitlist: isClaim || false,
       });
 
-      // 2. signedUpUsers/{autoId} — attendee list entry
       await setDoc(signedUpUserRef, {
         userId: userId,
         userEmail: email || authUser?.email || '',
         userName: firstName ? `${firstName} ${lastName || ''}`.trim() : authUser?.displayName || '',
+        firstName: firstName || '',        
+        lastName: lastName || '',         
         userGender: selectedGender || 'Unknown',
         signUpTime: new Date(),
         phoneNumber: userPhone || authUser?.phoneNumber || '',

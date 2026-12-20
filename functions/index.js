@@ -4884,14 +4884,24 @@ exports.retryUnconfirmedSMS = onSchedule(
           const a = attendeeDoc.data();
           const phone = a.phoneNumber || a.userId;
           const firstPromptSentAt = a.smsSent?.dayOfPromptSentAt;
-          
-          if (phone && firstPromptSentAt && firstPromptSentAt < fifteenMinsAgo && !a.attendingConfirmed) {
-            if (a.smsSent?.dayOfRetrySent) continue;
 
+          let userConfirmed = false;
+          if (phone) {
+            try {
+              let uSnap = await db.collection('users').doc(phone).get();
+              if (!uSnap.exists) {
+                uSnap = await db.collection('users').doc(phone.replace('+', '')).get();
+              }
+              if (uSnap.exists && uSnap.data().attendingConfirmed === true) userConfirmed = true;
+            } catch (_) {}
+          }
+
+          if (phone && firstPromptSentAt && firstPromptSentAt < fifteenMinsAgo && !a.attendingConfirmed && !userConfirmed) {
+            if (a.smsSent?.dayOfRetrySent) continue;
             // Set flag first
             await attendeeDoc.ref.update({ 'smsSent.dayOfRetrySent': true });
 
-            const retryMsg = `Hi ${a.firstName || 'there'}, confirming you received the text above? If so, PLEASE REPLY "yes" – Mpho @ Circuit`;
+            const retryMsg = `Hi ${a.firstName || 'there'}, confirming you received the text above? If so, PLEASE REPLY "yes" – Marie @ Circuit`;
 
             try {
               await client.messages.create({
