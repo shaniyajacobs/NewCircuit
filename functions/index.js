@@ -4407,7 +4407,7 @@ exports.sendEventSMS = onCall(
         smsBody = `Tonight’s the night! Circuit ${eventData.ageRange || ''} starts at ${eventData.time || 'scheduled time'} at ${eventData.venue || 'venue'}. Tap here to enter your outfit description: ${baseUrl}/outfit/${eventId}/${attendeeId}`;
         break;
       case 'roundStart':
-        smsBody = `Round ${roundNum} starts at ${roundStartTimeStr} — ${partnerName}${partnerOutfit ? ', ' + partnerOutfit : ''}. Prompt: ${icebreaker || 'Say hello!'} Timer + notes: ${link}`;
+        smsBody = `Connection ${roundNum} starts at ${roundStartTimeStr} — ${partnerName}${partnerOutfit ? ', ' + partnerOutfit : ''}. Prompt: ${icebreaker || 'Say hello!'} Timer + notes: ${link}`;
         break;
       case 'late':
         const etaStr = eta ? (eta.toDate ? eta.toDate().toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric' }) : 'soon') : 'soon';
@@ -4418,19 +4418,19 @@ exports.sendEventSMS = onCall(
         const nextStart = eventData.roundStartTimes && eventData.roundStartTimes[nextRoundNum - 1];
         const nextStartStr = nextStart ? (nextStart.toDate ? nextStart.toDate().toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric' }) : 'soon') : 'soon';
         const noShowBreakMinutes = Math.round((eventData.noShowBreakSeconds || 600) / 60);
-        smsBody = `Your Round ${roundNum} date hasn’t confirmed attendance. You’ve got a ${noShowBreakMinutes}-minute break — sit tight! Next round starts at ${nextStartStr}. ${link}`;
+        smsBody = `Your Connection ${roundNum} hasn’t confirmed attendance. You’ve got a ${noShowBreakMinutes}-minute break — sit tight! Next connection starts at ${nextStartStr}. ${link}`;
         break;
       case 'roundEnd':
-        smsBody = `Round ${roundNum} has ended — please wrap up now and take notes using your web link: ${link}`;
+        smsBody = `Connection ${roundNum} has ended — please wrap up now and take notes using your web link: ${link}`;
         break;
-      case 'nextRound':
+        case 'nextRound':
         const nextRoundNumVal = roundNum;
         const nextStartTime = eventData.roundStartTimes && eventData.roundStartTimes[nextRoundNumVal - 1];
         const nextStartStr2 = nextStartTime ? (nextStartTime.toDate ? nextStartTime.toDate().toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric' }) : 'soon') : 'soon';
-        smsBody = `Next round starts at ${nextStartStr2} — ${partnerName}${partnerOutfit ? ', ' + partnerOutfit : ''}. Prompt: ${icebreaker || 'Say hello!'} ${link}`;
+        smsBody = `Next connection starts at ${nextStartStr2} — ${partnerName}${partnerOutfit ? ', ' + partnerOutfit : ''}. Prompt: ${icebreaker || 'Say hello!'} ${link}`;
         break;
       case 'eventEnd':
-        smsBody = `That’s a wrap! You have 24 hours to make your top 3 Circuit selections. Tap here: ${baseUrl}/event/${eventId}/selections/${attendeeId}`;
+        smsBody = `All connections complete! You have 24 hours to select 3 connections you would like to see again. Tap here: ${baseUrl}/event/${eventId}/selections/${attendeeId}`;
         break;
       default:
         throw new HttpsError('invalid-argument', 'Unknown SMS type');
@@ -4831,57 +4831,161 @@ exports.twilioSmsWebhook = onRequest(
     useBodyParser: ['urlencoded'],
   },
   async (req, res) => {
-    res.set('Content-Type', 'text/xml');
-    res.status(200).send('<Response></Response>');
+    const rawFrom = req.body?.From;
+    const messageBody = (req.body?.Body || '').trim().toUpperCase();
+    const twiml = '<Response></Response>';
 
-    const fromPhone = req.body.From;
-    const messageBody = (req.body.Body || "").trim().toUpperCase();
-
-    if (!fromPhone || messageBody !== 'YES') return;
+    console.log(`[webhook] inbound From=${rawFrom} Body="${messageBody}"`);
 
     try {
+      if (!rawFrom) {
+        console.log('[webhook] missing From — returning');
+        return res.status(200).send(twiml);
+      }
+      if (messageBody !== 'YES') {
+        console.log('[webhook] body is not YES — ignoring');
+        return res.status(200).send(twiml);
+      }
+
       const db = admin.firestore();
-      
-      // Find user
-      let userSnap = await db.collection('users').doc(fromPhone).get();
-      if (!userSnap.exists) {
-        userSnap = await db.collection('users').doc(fromPhone.replace('+', '')).get();
+      const fromPhone = String(rawFrom).trim();
+      const bare = fromPhone.replace(/^\+/, '');
+      const variants = [...new Set([fromPhone, bare, '+' + bare])];
+
+      // ---------- 1. Find user doc ----------
+      let userSnap = null;
+
+      // a) by doc ID
+      for (const v of variants) {
+        const s = await db.collection('users').doc(v).get();
+        if (s.exists) { userSnap = s; break; }
       }
-      if (!userSnap.exists) return;
 
-      const userData = userSnap.data();
-      const actualUserPhone = userSnap.id;
-      const latestEventId = userData.latestEventId;
-      if (!latestEventId) return;
-
-      // Find attendee
-      const attendeesRef = db.collection('events').doc(latestEventId).collection('signedUpUsers');
-      let attendeesSnap = await attendeesRef.where('phoneNumber', '==', actualUserPhone).get();
-      if (attendeesSnap.empty) {
-        const altPhone = actualUserPhone.startsWith('+') ? actualUserPhone.replace('+', '') : '+' + actualUserPhone;
-        attendeesSnap = await attendeesRef.where('phoneNumber', '==', altPhone).get();
+      // b) fallback: query by phoneNumber field
+      if (!userSnap) {
+        for (const v of variants) {
+          const q = await db.collection('users').where('phoneNumber', '==', v).limit(1).get();
+          if (!q.empty) { userSnap = q.docs[0]; break; }
+        }
       }
-      if (attendeesSnap.empty) return;
 
-      const attendeeDoc = attendeesSnap.docs[0];
+      if (!userSnap) {
+        console.log(`[webhook] USER NOT FOUND for ${fromPhone} (tried variants: ${variants.join(', ')})`);
+        return res.status(200).send(twiml);
+      }
+
+      const userData = userSnap.data() || {};
+      console.log(`[webhook] user doc=${userSnap.id} latestEventId=${userData.latestEventId || '(none)'} attendingConfirmed=${userData.attendingConfirmed}`);
+
+      let eventId = userData.latestEventId || null;
+      let attendeeDoc = null;
+
+      // ---------- 2. Find attendee doc in the user's latest event ----------
+      const findAttendeeInEvent = async (evId) => {
+        const ref = db.collection('events').doc(evId).collection('signedUpUsers');
+
+        for (const v of variants) {
+          const q = await ref.where('phoneNumber', '==', v).limit(1).get();
+          if (!q.empty) return q.docs[0];
+        }
+        for (const v of variants) {
+          const q = await ref.where('userPhoneNumber', '==', v).limit(1).get();
+          if (!q.empty) return q.docs[0];
+        }
+        for (const v of variants) {
+          const q = await ref.where('userId', '==', v).limit(1).get();
+          if (!q.empty) return q.docs[0];
+        }
+        for (const v of variants) {
+          const s = await ref.doc(v).get();
+          if (s.exists) return s;
+        }
+        return null;
+      };
+
+      if (eventId) {
+        attendeeDoc = await findAttendeeInEvent(eventId);
+        if (!attendeeDoc) {
+          console.log(`[webhook] attendee not found inside event ${eventId} — will try collectionGroup`);
+        }
+      }
+
+      // ---------- 3. Fallback: search all signedUpUsers ----------
+      if (!attendeeDoc) {
+        try {
+          for (const v of variants) {
+            const q = await db.collectionGroup('signedUpUsers').where('phoneNumber', '==', v).limit(1).get();
+            if (!q.empty) {
+              attendeeDoc = q.docs[0];
+              eventId = attendeeDoc.ref.parent.parent.id;
+              break;
+            }
+          }
+        } catch (e) {
+          console.log('[webhook] collectionGroup search error:', e.message);
+        }
+      }
+
+      if (!attendeeDoc) {
+        console.log(`[webhook] ATTENDEE NOT FOUND anywhere for ${fromPhone}`);
+        return res.status(200).send(twiml);
+      }
+
       const attendeeId = attendeeDoc.id;
+      const attendeeData = attendeeDoc.data() || {};
+      console.log(`[webhook] attendee doc=${attendeeId} event=${eventId} phoneNumber=${attendeeData.phoneNumber} userPhoneNumber=${attendeeData.userPhoneNumber}`);
 
-      //  Update BOTH user and attendee to stop the retry text
-      await userSnap.ref.update({ attendingConfirmed: true });
-      await attendeeDoc.ref.update({ attendingConfirmed: true });
+      // ---------- 4. Flags (best-effort — do not block the SMS) ----------
+      try { await userSnap.ref.update({ attendingConfirmed: true }); } catch (e) { console.log('[webhook] user flag error:', e.message); }
+      try { await attendeeDoc.ref.update({ attendingConfirmed: true }); } catch (e) { console.log('[webhook] attendee flag error:', e.message); }
 
+      // ---------- 5. Send SMS ----------
       const client = twilio(twilioAccountSid.value(), twilioAuthToken.value());
-      
-      //  Use attendeeId for the link
-      const singleLink = `${WEB_APP_BASE_URL}/outfit/${latestEventId}/${attendeeId}`;
-      
-      await client.messages.create({
-        body: `Great! Thank you for confirming. Please open the following web link and input your description now, so we can start to set up your pairings. 🌟\n${singleLink}`,
-        to: fromPhone,
-        messagingServiceSid: twilioMessagingServiceSid.value(),
-      });
-    } catch (error) {
-      console.error('Error handling inbound SMS:', error);
+      const toPhone = attendeeData.phoneNumber || attendeeData.userPhoneNumber || fromPhone;
+      const link = `${WEB_APP_BASE_URL}/outfit/${eventId}/${attendeeId}`;
+
+      try {
+        await client.messages.create({
+          body: `Great! Thank you for confirming. Please open the following web link and input your description now, so we can start to set up your pairings. 🌟\n${link}`,
+          to: toPhone,
+          messagingServiceSid: twilioMessagingServiceSid.value(),
+        });
+        console.log(`[webhook] sent confirmation SMS to ${toPhone} link=${link}`);
+      } catch (e) {
+        console.log('[webhook] twilio send error (msg 1):', e.message);
+      }
+
+      // Arrival instructions (after a short delay)
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const eventSnap = await db.collection('events').doc(eventId).get();
+        const eventData = eventSnap.exists ? (eventSnap.data() || {}) : {};
+        const zone = eventData.timeZone || 'America/New_York';
+        const startTs = eventData.startTime?.toMillis
+          ? eventData.startTime.toMillis()
+          : eventData.startTime;
+        let lateTime = '';
+        if (startTs) {
+          lateTime = new Date(Number(startTs) - 15 * 60 * 1000).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: zone,
+          });
+        }
+        await client.messages.create({
+          body: `When you get to the venue, please CONFIRM YOUR ARRIVAL ✅ using that same web link.${lateTime ? ` If you are running late (e.g. will arrive after ${lateTime}) 🏃‍♀️, please let us know.` : ''}`,
+          to: toPhone,
+          messagingServiceSid: twilioMessagingServiceSid.value(),
+        });
+        console.log(`[webhook] sent arrival SMS to ${toPhone}`);
+      } catch (e) {
+        console.log('[webhook] twilio send error (msg 2):', e.message);
+      }
+
+      return res.status(200).send(twiml);
+    } catch (err) {
+      console.log('[webhook] FATAL', err);
+      return res.status(200).send(twiml);
     }
   }
 );
@@ -5046,25 +5150,40 @@ exports.notifyNewMessageSMS = onDocumentUpdated(
     secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
   },
   async (event) => {
+    console.log(`[notifyNewMessageSMS] 🔔 fired for ${event.params.conversationId}`);
+
     try {
       const before = event.data?.before?.data() || {};
       const after = event.data?.after?.data() || {};
 
       const beforeMsgs = Array.isArray(before.messages) ? before.messages : [];
       const afterMsgs = Array.isArray(after.messages) ? after.messages : [];
-      if (afterMsgs.length <= beforeMsgs.length) return; // not a new message
 
-      const newMessages = afterMsgs.slice(beforeMsgs.length);
-      const newMsg = newMessages[newMessages.length - 1];
-      if (!newMsg) return;
-      if (!newMsg.senderId || newMsg.senderId === "system") return;
+      console.log(`[notifyNewMessageSMS] before=${beforeMsgs.length} after=${afterMsgs.length} userIds=${JSON.stringify(after.userIds || [])}`);
 
-      // Recipient = the other id in userIds
+      if (afterMsgs.length <= beforeMsgs.length) {
+        console.log('[notifyNewMessageSMS] ⏭️ no new message (length unchanged) — return');
+        return;
+      }
+
+      const newMsg = afterMsgs[afterMsgs.length - 1];
+      console.log(`[notifyNewMessageSMS] newMsg=${JSON.stringify(newMsg)}`);
+
+      if (!newMsg?.senderId || newMsg.senderId === "system") {
+        console.log('[notifyNewMessageSMS] ⏭️ senderId missing or system — return');
+        return;
+      }
+
       const userIds = Array.isArray(after.userIds) ? after.userIds : [];
       const recipientId = userIds.find((id) => id && id !== newMsg.senderId);
-      if (!recipientId) return;
+      console.log(`[notifyNewMessageSMS] senderId=${newMsg.senderId} recipientId=${recipientId}`);
 
-      // Throttle: one SMS per conversation per cooldown window
+      if (!recipientId) {
+        console.log('[notifyNewMessageSMS] ❌ recipientId not found in userIds — return');
+        return;
+      }
+
+      // Throttle
       const lastNotified = after.lastNotifiedAt;
       const lastMs = lastNotified?.toMillis
         ? lastNotified.toMillis()
@@ -5073,28 +5192,58 @@ exports.notifyNewMessageSMS = onDocumentUpdated(
           : typeof lastNotified === "number"
             ? lastNotified
             : 0;
+
       if (Date.now() - lastMs < MESSAGE_SMS_COOLDOWN_MS) {
-        console.log(`⏭️ Skipping message SMS (throttled) for ${event.params.conversationId}`);
+        console.log(`[notifyNewMessageSMS] ⏭️ throttled — last notified ${Math.round((Date.now() - lastMs) / 60000)} min ago`);
         return;
       }
 
+      // Resolve recipient phone
       const db = admin.firestore();
-
-      // Resolve recipient phone from users/{recipientId}
       let phone = null;
+
       try {
         const snap = await db.collection("users").doc(recipientId).get();
-        if (snap.exists) phone = snap.data().phoneNumber || null;
-      } catch (_) {}
+        if (snap.exists) {
+          const d = snap.data() || {};
+          phone = d.phoneNumber || d.userPhoneNumber || null;
+          console.log(`[notifyNewMessageSMS] users/${recipientId} exists phone=${phone}`);
+        } else {
+          console.log(`[notifyNewMessageSMS] users/${recipientId} NOT found`);
+        }
+      } catch (e) {
+        console.log(`[notifyNewMessageSMS] users/${recipientId} read error: ${e.message}`);
+      }
+
+      // If recipientId looks like a phone itself, use it
       if (!phone) {
-        // Fallback: recipientId itself might be a phone number
         const digits = String(recipientId).replace(/[^\d+]/g, "");
         if (/^\+?\d{7,15}$/.test(digits)) {
           phone = digits.startsWith("+") ? digits : `+${digits}`;
+          console.log(`[notifyNewMessageSMS] using recipientId as phone: ${phone}`);
         }
       }
+
+      // Last resort: find attendee doc for recipient that has a phone
       if (!phone) {
-        console.log(`⚠️ No phone for recipient ${recipientId}; skipping SMS`);
+        try {
+          const q = await db
+            .collectionGroup("signedUpUsers")
+            .where("userId", "==", recipientId)
+            .limit(1)
+            .get();
+          if (!q.empty) {
+            const d = q.docs[0].data() || {};
+            phone = d.phoneNumber || d.userPhoneNumber || null;
+            if (phone) console.log(`[notifyNewMessageSMS] phone from attendee doc: ${phone}`);
+          }
+        } catch (e) {
+          console.log(`[notifyNewMessageSMS] collectionGroup lookup error: ${e.message}`);
+        }
+      }
+
+      if (!phone) {
+        console.log(`[notifyNewMessageSMS] ❌ No phone found for recipient ${recipientId} — return`);
         return;
       }
 
@@ -5107,14 +5256,134 @@ exports.notifyNewMessageSMS = onDocumentUpdated(
         to: phone,
         messagingServiceSid: twilioMessagingServiceSid.value(),
       });
+      console.log(`[notifyNewMessageSMS] ✅ SMS sent to ${phone}`);
 
       await event.data.after.ref.update({
         lastNotifiedAt: admin.firestore.Timestamp.now(),
       });
-
-      console.log(`✅ Message SMS sent to ${phone} for conversation ${event.params.conversationId}`);
     } catch (err) {
-      console.error("❌ notifyNewMessageSMS error:", err);
+      console.log(`[notifyNewMessageSMS] ❌ FATAL: ${err?.message || err}`);
+    }
+  }
+);
+// ========================================================
+// WHAT TO EXPECT SMS – fires once per attendee, 24h before event
+// Window: [target - 24h, target - 20h] so a missed cron tick self-heals.
+// Atomic claim on smsSent.whatToExpect prevents duplicate sends.
+// ========================================================
+exports.sendWhatToExpectSMS = onSchedule(
+  {
+    schedule: "*/30 * * * *", // every 30 minutes
+    region: "us-central1",
+    runtime: "nodejs24",
+    secrets: [twilioAccountSid, twilioAuthToken, twilioMessagingServiceSid],
+  },
+  async () => {
+    const db = admin.firestore();
+    const nowMs = Date.now();
+    const WINDOW_START_MS = 24 * 60 * 60 * 1000; // 24h before target (upper bound)
+    const WINDOW_END_MS = 20 * 60 * 60 * 1000;   // 20h before target (lower bound)
+
+    const eventsSnap = await db
+      .collection("events")
+      .where("status", "in", ["upcoming", "live"])
+      .get();
+
+    const client = twilio(
+      twilioAccountSid.value(),
+      twilioAuthToken.value()
+    );
+
+    for (const eventDoc of eventsSnap.docs) {
+      const eventData = eventDoc.data() || {};
+
+      // Target = first connection start; falls back to startTime if rounds not yet generated
+      let targetMs = null;
+      if (
+        Array.isArray(eventData.roundStartTimes) &&
+        eventData.roundStartTimes.length > 0
+      ) {
+        const rt0 = eventData.roundStartTimes[0];
+        targetMs = rt0?.toMillis
+          ? rt0.toMillis()
+          : typeof rt0 === "number"
+            ? rt0
+            : new Date(rt0).getTime();
+      } else if (eventData.startTime) {
+        targetMs = eventData.startTime?.toMillis
+          ? eventData.startTime.toMillis()
+          : eventData.startTime;
+        if (typeof targetMs === "string") targetMs = new Date(targetMs).getTime();
+      }
+
+      if (!targetMs) continue;
+
+      const diff = targetMs - nowMs;
+      // Skip unless we're between 20h and 24h before the event
+      if (diff > WINDOW_START_MS || diff < WINDOW_END_MS) continue;
+
+      // Event title for the named copy
+      const eventTitle =
+        (eventData.title && eventData.title.trim()) ||
+        (eventData.eventName && eventData.eventName.trim()) ||
+        "Circuit Speed Dating";
+
+      const attendeesSnap = await eventDoc.ref
+        .collection("signedUpUsers")
+        .get();
+      if (attendeesSnap.empty) continue;
+
+      for (const attendeeDoc of attendeesSnap.docs) {
+        const a = attendeeDoc.data() || {};
+        if (a.smsSent?.whatToExpect) continue;
+
+        const phone = a.phoneNumber || a.userPhoneNumber || a.userId;
+        if (!phone) continue;
+
+        // Atomic claim BEFORE Twilio — two concurrent crons cannot both pass
+        let claimed = false;
+        try {
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(attendeeDoc.ref);
+            if (!snap.exists) {
+              claimed = false;
+              return;
+            }
+            const d = snap.data() || {};
+            if (d.smsSent?.whatToExpect) {
+              claimed = false;
+              return;
+            }
+            tx.update(attendeeDoc.ref, { "smsSent.whatToExpect": true });
+            claimed = true;
+          });
+        } catch (err) {
+          console.error(`❌ Claim failed for ${attendeeDoc.id}:`, err);
+          continue;
+        }
+        if (!claimed) continue;
+
+        const msg =
+          `⚡ Circuit Dating here!\n\n` +
+          `If you haven't already, check the "What to expect" email for details on ${eventTitle} tomorrow.\n\n` +
+          `If you can't make it, please email us ASAP at support@circuit.dating 😌\n\n` +
+          `Looking forward!! 🥳`;
+
+        try {
+          await client.messages.create({
+            body: msg,
+            to: phone,
+            messagingServiceSid: twilioMessagingServiceSid.value(),
+          });
+          console.log(`✅ What-to-expect SMS sent to ${phone} (${eventTitle})`);
+        } catch (err) {
+          console.error(`❌ What-to-expect SMS failed for ${phone}:`, err);
+          // Un-claim so the next cron tick retries
+          try {
+            await attendeeDoc.ref.update({ "smsSent.whatToExpect": false });
+          } catch (_) {}
+        }
+      }
     }
   }
 );

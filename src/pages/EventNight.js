@@ -489,13 +489,12 @@ const EventNight = () => {
           <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF7E0] text-3xl shadow-[0_6px_16px_-6px_rgba(255,193,7,0.5)]">
             ⏰
           </div>
-          <p className={CX.eyebrow + ' mb-1'}>You&rsquo;re running late</p>
-          <h3 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20]">
-            Your first connection is waiting
+          <p className={CX.eyebrow + ' mb-1'}>Running late?</p>
+          <h3 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-[#211F20]">
+            Your Circuit experience is still waiting for you!
           </h3>
           <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-            Tap the button below the moment you arrive at the venue — we&rsquo;ll
-            slot you straight into the next connection.
+            As soon as you arrive at the venue, tap the button below to confirm your arrival, and we&rsquo;ll get you connected.
           </p>
 
           <div className="my-7">
@@ -741,7 +740,7 @@ const EventNight = () => {
               <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
                 <span className="font-semibold text-[#211F20]">{formatName(partnerData)}</span> is on
                 their way — ETA {partnerEta ? format(partnerEta.toDate(), 'h:mm a') : 'soon'}.
-                Sit tight, your date will be here shortly.
+                Sit tight, your connection will be here shortly.
               </p>
               <div className="my-6">
                 <p className={CX.eyebrow + ' mb-2'}>Time remaining</p>
