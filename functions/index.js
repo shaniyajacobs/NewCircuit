@@ -5281,8 +5281,8 @@ exports.sendWhatToExpectSMS = onSchedule(
   async () => {
     const db = admin.firestore();
     const nowMs = Date.now();
-    const WINDOW_START_MS = 24 * 60 * 60 * 1000; // 24h before target (upper bound)
-    const WINDOW_END_MS = 20 * 60 * 60 * 1000;   // 20h before target (lower bound)
+    const WINDOW_START_MS = 5 * 60 * 60 * 1000;  // 5h before target (upper bound) — earliest fire
+    const WINDOW_END_MS = 4 * 60 * 60 * 1000;    // 4h before target (lower bound) — latest fire
 
     const eventsSnap = await db
       .collection("events")
@@ -5362,10 +5362,9 @@ exports.sendWhatToExpectSMS = onSchedule(
           continue;
         }
         if (!claimed) continue;
-
         const msg =
           `⚡ Circuit Dating here!\n\n` +
-          `If you haven't already, check the "What to expect" email for details on ${eventTitle} tomorrow.\n\n` +
+          `If you haven't already, check the "What to expect" email for details on ${eventTitle} later today.\n\n` +
           `If you can't make it, please email us ASAP at support@circuit.dating 😌\n\n` +
           `Looking forward!! 🥳`;
 

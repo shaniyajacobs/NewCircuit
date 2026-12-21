@@ -573,21 +573,18 @@ const EventNight = () => {
         </div>
       );
     }
-    
     if (phase === 'bye') {
-      const roundNum = currentRoundIndex + 1;
       return (
         <div className={CX.card + ' p-7 sm:p-9 text-center'}>
           <div className={CX.accentBar} />
           <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF7E0] text-3xl shadow-[0_6px_16px_-6px_rgba(255,193,7,0.5)]">
             ☕
           </div>
-          <p className={CX.eyebrow + ' mb-1'}>Connection {roundNum}</p>
           <h3 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#211F20]">
             Take a breather!
           </h3>
           <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-[#55514C]">
-            You don't have a match for this connection. Grab a drink, relax, and get ready for your next date.
+            You have a short break before your next connection. Feel free to grab a drink, refresh, or mingle while you wait. We&rsquo;ll let you know when it&rsquo;s time for your next connection!
           </p>
 
           <div className="my-7">
