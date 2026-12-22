@@ -167,10 +167,26 @@ export function DashMessages({ connection }) {
       timeStamp: Date.now(),
       senderName,
     };
-    const ref = doc(db, "conversations", selectedConversation.conversationId);
+    const convoId = CONVERSATION_ID();
+    if (!convoId) {
+      console.error("[submitNewMessage] ❌ no conversation id");
+      return;
+    }
+    const ref = doc(db, "conversations", convoId);
     try {
-      await updateDoc(ref, { messages: arrayUnion(newMsg) });
-      console.log("[submitNewMessage] ✅ wrote message to", selectedConversation.conversationId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          conversationId: convoId,
+          userIds: [me, connection.id],
+          messages: [newMsg],
+          invites: [],
+          dates: []
+        });
+      } else {
+        await updateDoc(ref, { messages: arrayUnion(newMsg) });
+      }
+      console.log("[submitNewMessage] ✅ wrote message to", convoId);
     } catch (err) {
       console.error("[submitNewMessage] ❌ updateDoc failed:", err);
       return;
@@ -178,6 +194,7 @@ export function DashMessages({ connection }) {
 
     setNewMessageText("");
   };
+
   const handleOnKeyDown = e => {
     if (e.key === "Enter" && newMessageText.trim()) submitNewMessage();
   };
