@@ -5365,7 +5365,7 @@ exports.sendWhatToExpectSMS = onSchedule(
         const msg =
           `⚡ Circuit Dating here!\n\n` +
           `If you haven't already, check the "What to expect" email for details on ${eventTitle} later today.\n\n` +
-          `If you can't make it, please email us ASAP at support@circuit.dating 😌\n\n` +
+          `If you can't make it, please email us ASAP at contact@circuit.dating 😌\n\n` +
           `Looking forward!! 🥳`;
 
         try {

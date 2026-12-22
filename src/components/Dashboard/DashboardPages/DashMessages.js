@@ -33,15 +33,18 @@ export function DashMessages({ connection }) {
 
   // Dates modal toggle
   const [isDatesModalOpen, setDatesModalOpen] = useState(false);
+  // Build conversation ID — MUST be identical on both sides of the spark.
+  // Use phone numbers (the primary user identifier), not Auth UIDs.
+  const myPhone =
+    auth.currentUser?.phoneNumber ||
+    localStorage.getItem('guestUid') ||
+    me;
 
-  // Build conversation ID
-  const CONVERSATION_ID = () =>
-    me && connection.id
-      ? me < connection.id
-        ? `${me}${connection.id}`
-        : `${connection.id}${me}`
-      : "";
-
+  const CONVERSATION_ID = () => {
+    const otherPhone = connection?.phoneNumber || connection?.id;
+    if (!myPhone || !otherPhone) return '';
+    return [myPhone, otherPhone].sort().join('_');
+  };
   // Subscribe to Firestore
   useEffect(() => {
     if (!me) return;
