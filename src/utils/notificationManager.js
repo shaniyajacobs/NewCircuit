@@ -22,7 +22,8 @@ export const markSparkAsRead = async (sparkUserId) => {
     const currentTime = Date.now();
 
     // Update the conversation to mark messages as read
-    const convoId = user.uid < sparkUserId ? `${user.uid}${sparkUserId}` : `${sparkUserId}${user.uid}`;
+    const myPhone = user.phoneNumber || localStorage.getItem('guestUid') || user.uid;
+    const convoId = [myPhone, sparkUserId].sort().join('_');
     const convoRef = doc(db, "conversations", convoId);
     const convoDoc = await getDoc(convoRef);
 
@@ -134,7 +135,8 @@ export const isSparkNew = async (sparkUserId) => {
     }
 
     // Check if there's a conversation with this spark
-    const convoId = user.uid < sparkUserId ? `${user.uid}${sparkUserId}` : `${sparkUserId}${user.uid}`;
+    const myPhone = user.phoneNumber || localStorage.getItem('guestUid') || user.uid;
+    const convoId = [myPhone, sparkUserId].sort().join('_');
     const convoDoc = await getDoc(doc(db, "conversations", convoId));
     
     if (!convoDoc.exists()) {
