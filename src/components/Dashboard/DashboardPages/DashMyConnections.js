@@ -383,17 +383,17 @@ const DashMyConnections = forwardRef(({ onConnectionSelect, onConnectionDeselect
               if (connectionData.status !== 'mutual') {
                 return null;
               }
-              
               const userData = userDoc.data();
               const profile = {
                 id: connectionId,
+                phoneNumber: userData.phoneNumber || connectionData.phoneNumber || null,
                 name: formatUserName(userData),
                 img: userData.image || null,
                 age: calculateAge(userData.birthDate),
-                // Use the actual AI match score stored when connection was created, rounded
                 compatibility: Math.round(connectionData.matchScore || 0)
               };
-              
+
+              console.log('[DASHMYCONNECTIONS] profile phoneNumber:', profile.phoneNumber, 'id:', profile.id);
               return profile;
             } catch (err) {
               return null;

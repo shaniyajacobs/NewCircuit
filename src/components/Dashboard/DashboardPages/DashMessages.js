@@ -33,8 +33,9 @@ export function DashMessages({ connection }) {
 
   // Dates modal toggle
   const [isDatesModalOpen, setDatesModalOpen] = useState(false);
-  // Build conversation ID — MUST be identical on both sides of the spark.
-  // Use phone numbers (the primary user identifier), not Auth UIDs.
+
+  // Build conversation ID — MUST be identical on both sides.
+  // Uses phone numbers (primary user identifier), sorted so order doesn't matter.
   const myPhone =
     auth.currentUser?.phoneNumber ||
     localStorage.getItem('guestUid') ||
@@ -45,6 +46,7 @@ export function DashMessages({ connection }) {
     if (!myPhone || !otherPhone) return '';
     return [myPhone, otherPhone].sort().join('_');
   };
+
   // Subscribe to Firestore
   useEffect(() => {
     if (!me) return;
@@ -166,11 +168,14 @@ export function DashMessages({ connection }) {
       senderName,
     };
     const ref = doc(db, "conversations", selectedConversation.conversationId);
-    await updateDoc(ref, { messages: arrayUnion(newMsg) });
-    
-    // Mark the spark as read when user sends their first message
-    await markSparkAsRead(connection.id);
-    
+    try {
+      await updateDoc(ref, { messages: arrayUnion(newMsg) });
+      console.log("[submitNewMessage] ✅ wrote message to", selectedConversation.conversationId);
+    } catch (err) {
+      console.error("[submitNewMessage] ❌ updateDoc failed:", err);
+      return;
+    }
+
     setNewMessageText("");
   };
   const handleOnKeyDown = e => {

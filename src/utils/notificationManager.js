@@ -27,23 +27,12 @@ export const markSparkAsRead = async (sparkUserId) => {
     const convoDoc = await getDoc(convoRef);
 
     if (convoDoc.exists()) {
-      const messages = convoDoc.data().messages || [];
-      
-      // Mark all messages from the other person as read by adding a readBy field
-      const updatedMessages = messages.map(msg => {
-        if (msg.senderId === sparkUserId && !msg.readBy?.includes(user.uid)) {
-          return {
-            ...msg,
-            readBy: [...(msg.readBy || []), user.uid]
-          };
-        }
-        return msg;
-      });
-
+      // Only update lastReadBy here. Do NOT rewrite the messages array —
+      // submitNewMessage writes to messages with arrayUnion, and a read-modify-write
+      // here races with it and can overwrite the just-sent message with a stale snapshot.
       await updateDoc(convoRef, {
-        messages: updatedMessages,
         lastReadBy: {
-          ...convoDoc.data().lastReadBy,
+          ...(convoDoc.data().lastReadBy || {}),
           [user.uid]: currentTime
         }
       });
