@@ -9,6 +9,8 @@ import {
   onSnapshot,
   updateDoc,
   getDoc,
+  setDoc,
+  arrayUnion,
 } from 'firebase/firestore';
 import { db, auth } from '../../../firebaseConfig';
 
@@ -200,19 +202,70 @@ const Messages = () => {
     e.preventDefault();
     if (!newMessage.trim() || !currentUserId || !partnerId) return;
 
+    const text = newMessage.trim();
+
+    // 1) Existing write: keep the chat thread working as-is
     try {
       await addDoc(collection(db, 'events', eventId, 'messages'), {
         from: currentUserId,
         to: partnerId,
-        content: newMessage.trim(),
+        content: text,
         sentAt: new Date(),
         read: false,
       });
-      setNewMessage('');
     } catch (err) {
       console.error('Send message error:', err);
       alert('Failed to send message: ' + err.message);
+      return;
     }
+
+    // 2) Mirror to conversations/{convoId}.messages so notifyNewMessageSMS fires
+    try {
+      const convoId = [currentUserId, partnerId].sort().join('_');
+      const convoRef = doc(db, 'conversations', convoId);
+      const convoSnap = await getDoc(convoRef);
+
+      // Build sender name from localStorage (same shape DashMessages used)
+      let senderName = 'Your spark';
+      try {
+        const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+        if (ud) {
+          if (ud.firstName) {
+            senderName = `${ud.firstName}${ud.lastName ? ' ' + ud.lastName.charAt(0).toUpperCase() + '.' : ''}`;
+          } else if (ud.userName) {
+            const p = ud.userName.trim().split(' ');
+            senderName = p.length > 1 ? `${p[0]} ${p[1].charAt(0).toUpperCase()}.` : ud.userName;
+          }
+        }
+      } catch (err) { /* ignore */ }
+
+      const newMsg = {
+        senderId: currentUserId,
+        receiverId: partnerId,
+        text,
+        timeStamp: Date.now(),
+        senderName,
+      };
+
+      if (!convoSnap.exists()) {
+        await setDoc(convoRef, {
+          conversationId: convoId,
+          userIds: [currentUserId, partnerId],
+          messages: [newMsg],
+          invites: [],
+          dates: [],
+        });
+      } else {
+        await updateDoc(convoRef, {
+          messages: arrayUnion(newMsg),
+        });
+      }
+      console.log('[Messages] ✅ mirrored to conversations/' + convoId);
+    } catch (err) {
+      console.error('[Messages] ❌ mirror to conversations failed:', err);
+    }
+
+    setNewMessage('');
   };
 
   if (loading) {
