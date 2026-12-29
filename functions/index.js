@@ -1,6 +1,6 @@
 const functions = require("firebase-functions/v2");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentDeleted, onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentDeleted, onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -266,87 +266,83 @@ function getPayPalClient() {
   return new paypal.core.PayPalHttpClient(environment);
 }
 // ========================================================
-// HELPER – Generate Round Assignments
+// HELPER – Generate Round Assignments (Odd Numbers + 15 max)
 // ========================================================
 function generateRoundAssignments(attendees, roundDurationSeconds, breakDurationSeconds, eventStartTime, audience) {
-  // Check if it's a queer event (single pool) or standard (men/women)
   const isQueer = audience && (
-    audience.toLowerCase().includes('queer') || 
+    audience.toLowerCase().includes('queer') ||
     audience.toLowerCase() === 'all'
   );
 
+  const assignments = {};
+  attendees.forEach(a => { assignments[a.id] = {}; });
+
+  let numRounds = 0;
+
   if (isQueer) {
-    // QUEER EVENT LOGIC: Single pool Round-Robin
+    // QUEER: single pool, everyone meets everyone
     let pool = [...attendees];
-    // If odd number of people, add a "BYE" (null) to make it even
     if (pool.length % 2 !== 0) pool.push(null);
     const n = pool.length;
-    
-    // Max 6 rounds for Queer events
-    const numRounds = Math.min(n - 1, 15);
+    numRounds = Math.min(n - 1, 15);
 
-    if (numRounds === 0) return { roundStartTimes: [], assignments: {} };
-
-    const assignments = {};
-    attendees.forEach(a => { assignments[a.id] = {}; });
-
-    for (let r = 0; r < numRounds; r++) {
-      for (let i = 0; i < Math.floor(n / 2); i++) {
-        const p1 = pool[i];
-        const p2 = pool[n - 1 - i];
-        if (p1 && p2) {
-          assignments[p1.id][`round${r+1}`] = p2.id;
-          assignments[p2.id][`round${r+1}`] = p1.id;
+    if (numRounds > 0) {
+      for (let r = 0; r < numRounds; r++) {
+        for (let i = 0; i < Math.floor(n / 2); i++) {
+          const p1 = pool[i];
+          const p2 = pool[n - 1 - i];
+          if (p1 && p2) {
+            assignments[p1.id][`round${r + 1}`] = p2.id;
+            assignments[p2.id][`round${r + 1}`] = p1.id;
+          }
         }
+        const last = pool.pop();
+        pool.splice(1, 0, last);
       }
-      // Rotate the array (keep first person fixed, rotate the rest)
-      const last = pool.pop();
-      pool.splice(1, 0, last);
     }
-
-    const roundStartTimes = [];
-    let currentTime = eventStartTime;
-    for (let i = 0; i < numRounds; i++) {
-      roundStartTimes.push(currentTime);
-      currentTime += (roundDurationSeconds + breakDurationSeconds) * 1000;
-    }
-    return { roundStartTimes, assignments };
-
   } else {
-    // STANDARD EVENT LOGIC: Men / Women rotation
+    // STANDARD: Men/Women
     const men = attendees.filter(a => a.gender === 'Male');
     const women = attendees.filter(a => a.gender === 'Female');
 
-    const numRounds = Math.min(Math.min(men.length, women.length), 15);    
-    if (numRounds === 0) return { roundStartTimes: [], assignments: {} };
+    if (men.length === 0 || women.length === 0) {
+      return { roundStartTimes: [], assignments: {} };
+    }
 
-    const assignments = {};
-    attendees.forEach(a => { assignments[a.id] = {}; });
+    const maxGroup = Math.max(men.length, women.length);
+    numRounds = Math.min(maxGroup, 15);
 
-    const n = Math.max(men.length, women.length);
-    
-    const paddedMen = [...men, ...Array(n - men.length).fill(null)];
-    const paddedWomen = [...women, ...Array(n - women.length).fill(null)];
-
-    for (let r = 0; r < numRounds; r++) {
-      for (let i = 0; i < n; i++) {
-        const man = paddedMen[i];
-        const woman = paddedWomen[(i + r) % n];
-        if (man && woman) {
-          assignments[man.id][`round${r+1}`] = woman.id;
-          assignments[woman.id][`round${r+1}`] = man.id;
+    if (women.length <= men.length) {
+      // Every woman meets every man; extra men get BYE each round
+      for (let r = 0; r < numRounds; r++) {
+        for (let k = 0; k < women.length; k++) {
+          const woman = women[k];
+          const man = men[(r + k) % men.length];
+          assignments[woman.id][`round${r + 1}`] = man.id;
+          assignments[man.id][`round${r + 1}`] = woman.id;
+        }
+      }
+    } else {
+      // Every man meets every woman; extra women get BYE each round
+      for (let r = 0; r < numRounds; r++) {
+        for (let k = 0; k < men.length; k++) {
+          const man = men[k];
+          const woman = women[(r + k) % women.length];
+          assignments[man.id][`round${r + 1}`] = woman.id;
+          assignments[woman.id][`round${r + 1}`] = man.id;
         }
       }
     }
-
-    const roundStartTimes = [];
-    let currentTime = eventStartTime;
-    for (let i = 0; i < numRounds; i++) {
-      roundStartTimes.push(currentTime);
-      currentTime += (roundDurationSeconds + breakDurationSeconds) * 1000;
-    }
-    return { roundStartTimes, assignments };
   }
+
+  const roundStartTimes = [];
+  let currentTime = eventStartTime;
+  for (let i = 0; i < numRounds; i++) {
+    roundStartTimes.push(currentTime);
+    currentTime += (roundDurationSeconds + breakDurationSeconds) * 1000;
+  }
+
+  return { roundStartTimes, assignments };
 }
 // ========================================================
 // HELPER – Create mutual connections using phone numbers
@@ -3911,17 +3907,29 @@ exports.generateRounds = onRequest(
 
       const signedUpSnap = await eventRef.collection('signedUpUsers').get();
 
-      // Map attendees with correct gender field and normalise values
-      const attendees = signedUpSnap.docs.map(doc => {
-        const data = doc.data();
-        let gender = data.gender || data.userGender || 'Unknown';
-        if (gender === 'Men') gender = 'Male';
-        else if (gender === 'Women') gender = 'Female';
-        return {
-          id: doc.id,
-          gender: gender,
-        };
+      // 1. Clear old roundAssignments for everyone so absent users don't keep stale schedules
+      const clearBatch = db.batch();
+      signedUpSnap.docs.forEach(doc => {
+        clearBatch.update(doc.ref, { roundAssignments: {} });
       });
+      await clearBatch.commit();
+
+      // 2. Only pair people who actually checked in ('onTime' or 'late')
+      const attendees = signedUpSnap.docs
+        .filter(doc => {
+          const data = doc.data();
+          return data.checkInStatus === 'onTime' || data.checkInStatus === 'late';
+        })
+        .map(doc => {
+          const data = doc.data();
+          let gender = data.gender || data.userGender || 'Unknown';
+          if (gender === 'Men') gender = 'Male';
+          else if (gender === 'Women') gender = 'Female';
+          return {
+            id: doc.id,
+            gender: gender,
+          };
+        });
 
       if (attendees.length === 0) {
         res.status(200).send({
@@ -4781,15 +4789,25 @@ exports.autoGenerateRounds = onSchedule(
         // If event starts within 15 mins (and hasn't been running for more than 30 mins), generate rounds
         if (startTime <= fifteenMinsFromNow && startTime > (now - 30 * 60 * 1000) && needsRounds) {
           console.log(`🤖 Auto-generating rounds for upcoming event: ${eventDoc.id}`);
-          
           const signedUpSnap = await eventDoc.ref.collection('signedUpUsers').get();
-          const attendees = signedUpSnap.docs.map(doc => {
-            const data = doc.data();
-            let gender = data.gender || data.userGender || 'Unknown';
-            if (gender === 'Men') gender = 'Male';
-            else if (gender === 'Women') gender = 'Female';
-            return { id: doc.id, gender: gender };
+          const clearBatch = db.batch();
+          signedUpSnap.docs.forEach(doc => {
+            clearBatch.update(doc.ref, { roundAssignments: {} });
           });
+          await clearBatch.commit();
+
+          const attendees = signedUpSnap.docs
+            .filter(doc => {
+              const data = doc.data();
+              return data.checkInStatus === 'onTime' || data.checkInStatus === 'late';
+            })
+            .map(doc => {
+              const data = doc.data();
+              let gender = data.gender || data.userGender || 'Unknown';
+              if (gender === 'Men') gender = 'Male';
+              else if (gender === 'Women') gender = 'Female';
+              return { id: doc.id, gender: gender };
+            });
 
           if (attendees.length === 0) continue;
 
@@ -5142,7 +5160,7 @@ exports.onEventCreatedSendNewsletter = onDocumentCreated(
 // ========================================================
 const MESSAGE_SMS_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
 
-exports.notifyNewMessageSMS = onDocumentUpdated(
+exports.notifyNewMessageSMS = onDocumentWritten(
   {
     document: "conversations/{conversationId}",
     region: "us-central1",

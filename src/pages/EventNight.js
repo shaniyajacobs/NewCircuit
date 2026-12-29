@@ -545,8 +545,8 @@ const EventNight = () => {
             <ul className="flex flex-col gap-2">
               {Object.keys(roundAssignments)
                 .sort((a, b) => parseInt(a.replace('round', '')) - parseInt(b.replace('round', '')))
-                .map((key) => {
-                  const num = parseInt(key.replace('round', ''));
+                .map((key, index) => {
+                  const num = index + 1; 
                   const pid = roundAssignments[key];
                   const p = pid ? allAttendees[pid] : null;
                   return (

@@ -5,7 +5,7 @@ import { doc, getDoc, onSnapshot, collection, query, where, getDocs } from 'fire
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { IoChevronBack } from 'react-icons/io5';
 
-/* 🔥 Name format: "First L." — matches the rest of the app */
+/* Name format: "First L." — matches the rest of the app */
 const formatName = (data) => {
   if (!data) return 'Your connection';
   if (data.firstName) {
@@ -175,8 +175,9 @@ const EventLobby = () => {
     }
     return (
       <div className="flex flex-col gap-3">
-        {rounds.map((roundKey) => {
-          const roundNum = parseInt(roundKey.replace('round', ''));
+        {rounds.map((roundKey, index) => {
+          const actualRoundNum = parseInt(roundKey.replace('round', ''));
+          const connectionNum = index + 1;
           const partnerId = roundAssignments[roundKey];
           const partner = partners[partnerId] || {
             firstName: 'Unknown',
@@ -184,13 +185,22 @@ const EventLobby = () => {
             outfitDescription: '',
           };
           const displayName = formatName(partner);
+
+          const startTs = roundStartTimes[actualRoundNum - 1];
+          const startTimeStr = startTs
+            ? new Date(getTimestampMillis(startTs)).toLocaleTimeString('en-US', {
+                hour: 'numeric',
+                minute: '2-digit',
+              })
+            : '';
+
           return (
             <div
               key={roundKey}
               className="bg-white rounded-xl border border-[#EAE4D2] p-4 shadow-[0_1px_2px_rgba(33,31,32,0.04)]"
             >
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A8377] mb-1">
-                Connection {roundNum}
+                Connection {connectionNum}{startTimeStr ? ` · ${startTimeStr}` : ''}
               </p>
               <p className="text-[16px] font-semibold text-[#211F20] mb-1">
                 {displayName}
